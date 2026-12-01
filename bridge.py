@@ -2,7 +2,10 @@
 """
 Govee LAN Bridge — HTTP <-> Govee LAN (UDP) translator with a dynamic scene engine.
 
-Run on any machine on the same LAN/subnet as your Govee lights:
+Deployed as a Docker container (see docker-compose.yml) on a Linux host
+on the same LAN/subnet as your Govee lights. For development, running
+from source also works:
+
     pip install -r requirements.txt
     python3 bridge.py
 
@@ -17,13 +20,11 @@ import json
 import os
 import socket
 import struct
-import sys
 import threading
 import time
 import math
 import random
 import uuid
-import webbrowser
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,16 +39,11 @@ from audio.beatclock import BeatClock
 from music_sync import MusicSyncEngine, PATTERNS
 from presets import PresetsStore
 
-# Frozen (PyInstaller .exe) support: when packaged, static files live in
-# the temporary _MEIPASS dir, while rooms/zones and Spotify tokens must
-# live next to the .exe — a _MEIPASS data dir would vanish on exit.
-FROZEN = getattr(sys, "frozen", False)
-if FROZEN:
-    APP_HOME = os.path.dirname(sys.executable)
-    STATIC_DIR = os.path.join(sys._MEIPASS, "static")
-else:
-    APP_HOME = os.path.dirname(os.path.abspath(__file__))
-    STATIC_DIR = os.path.join(APP_HOME, "static")
+# Paths are plain source-tree paths: the app runs from source inside
+# its Docker container (see Dockerfile), and from source when run
+# directly for development.
+APP_HOME = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(APP_HOME, "static")
 
 # ----------------------------------------------------------------------------
 # Govee LAN protocol
@@ -1744,9 +1740,4 @@ if __name__ == "__main__":
     ma_client.start()
     if ma_client.configured:
         print("Music Assistant: connecting to %s" % _ma_cfg["url"])
-    if FROZEN:
-        # Packaged .exe: open the UI in the default browser once serving.
-        # (Running from source keeps the old behaviour: no auto-open.)
-        threading.Timer(1.5, lambda: webbrowser.open(
-            "http://127.0.0.1:8055/")).start()
     app.run(host="0.0.0.0", port=8055, threaded=True)

@@ -14,7 +14,7 @@ venv/
 .env
 *.log
 
-# Build outputs (Windows .exe / installer are built on Windows)
+# Build outputs
 dist/
 build/
 installer/

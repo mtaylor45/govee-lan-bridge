@@ -1,6 +1,6 @@
 # Govee LAN Bridge — Music Sync Design (Docker + Music Assistant + Presets)
 
-Date: 2026-12-01. Status: design, not yet built.
+Date: 2026-12-01. Status: built 1 Dec 2026 (Docker + Music Assistant, presets, PWA); deployment to the Proxmox VM still to do.
 Supersedes the Spotify-only approach in `HUE-UX-DEV-PLAN.md` Phase 4
 ("Music sync: Sync tab, sync groups, Spotify") and the track-aware
 ambient sync in `bridge.py`. The old Phase 4 stays valid as background;
@@ -32,7 +32,7 @@ this document is the build plan for the four asks:
 - PWA exists: `static/manifest.webmanifest` + `static/sw.js`, PWA
   home-screen version in `pwa-draft/`. Installability needs HTTPS
   (today: `tailscale serve`).
-- Runs on the Windows desktop (local + Tailscale 192.168.0.221:8055).
+- Runs in Docker on the Ubuntu Server VM (host networking, :8055).
   LAN Control per light + rescan status unknown; bridge previously
   found 0 devices until LAN Control is enabled per light.
 - Rooms/zones live in `data/store.json`; no exclusions enforced
@@ -42,8 +42,8 @@ this document is the build plan for the four asks:
 
 ```
                         ┌───────────────────────┐
-                        │  Unraid 3U server     │  (Linux, Docker, always-on)
-                        │  (or Pi — see §2)     │
+                        │  Ubuntu Server VM     │  (Linux, Docker, always-on)
+                        │  on Proxmox (see §2)  │
                         │                       │
   Spotify ─┐            │  ┌─────────────────┐  │
   Local    ├─providers─▶│  │ Music Assistant │  │  ghcr.io/music-assistant/server
@@ -82,10 +82,9 @@ discovery, Music Assistant for player discovery (mDNS/uPnP) and
 streaming. A bridged container network hides both.
 
 **Docker Desktop on Windows and macOS does not support host
-networking** (the VM hides the LAN). So the Windows desktop cannot
-host this stack properly — the current `.exe` keeps working as a
-fallback for the bridge alone, but the Docker + Music Assistant
-design needs a Linux host.
+networking** (the VM hides the LAN). So a Windows or macOS desktop
+cannot host this stack — it needs a Linux host (see the decision
+below).
 
 **Decision (Michael, 1 Dec 2026): Ubuntu Server Linux host — either
 a Raspberry Pi or an Ubuntu Server VM on the Proxmox server.**
@@ -227,7 +226,7 @@ BPM from file tags / MA track metadata where present; free-run a
 beat clock at that BPM, re-syncing phase on track start and on MA's
 elapsed-time reports. No audio needed, but it drifts and carries no
 volume envelope. Used when A and B are both unavailable — and as
-the safety net that keeps lights moving rather than frozen.
+the safety net that keeps lights moving rather than stuck.
 
 **Latency budget.** Govee LAN commands run ~10–30 ms per light,
 sent sequentially, so a 6-light frame costs ~60–180 ms. The engine
@@ -343,8 +342,7 @@ beyond the new views.
 
 1. **Docker-first restructure.** `Dockerfile` v2 + compose stack
    with Music Assistant; deploy on the Ubuntu host (Pi or Proxmox
-   VM, §2); bridge alone still runs on the Windows `.exe` as
-   fallback. Prove discovery finds the lights from the container.
+   VM, §2). Prove discovery finds the lights from the container.
 2. **Music Assistant as the music brain.** Persistent websocket,
    now-playing + transport + volume in the UI; presets can start a
    playlist on a player. Retire the direct-Spotify polling once

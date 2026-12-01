@@ -1,79 +1,166 @@
 # Govee Hue — LAN Light Control
 
-A Philips Hue app-style web interface for Govee lights, driven over the
-**Govee LAN API** (local UDP — no cloud round-trip, no rate limits).
-Dynamic holiday scenes run in a server-side animation engine, so they keep
-playing even with the browser tab closed.
+A Philips Hue-style web interface for Govee lights, driven over the
+**Govee LAN API** (local UDP — no cloud round-trip, no rate limits,
+no account needed). Dynamic scenes and beat-driven light shows run in
+a server-side engine, so they keep playing even with the browser tab
+closed.
 
-## What you get
+This is a **Docker-only** project: the bridge and Music Assistant run
+as two containers on a Linux host (an Ubuntu Server VM, or a
+Raspberry Pi) on the same network as your lights. There is no
+installer, no desktop app, no other way to run it — Docker is the
+deployment.
 
-- **Light cards** — per-light power, brightness slider, colour presets + custom picker
-- **Scene gallery** — one-tap dynamic scenes, grouped by occasion:
+## Screenshots
+
+The web UI, dark theme, Hue-style cards. Scenes keep running on the
+bridge, so the tab can be closed while a show plays.
+
+![Lights and the Halloween scene gallery](screenshots/01-lights-and-halloween.png)
+
+*Lights section with rescan, all-on/all-off and manual IP add, above
+the Halloween gallery — Haunted Mansion, Jack-o'-Lantern, Witch's
+Brew, Blood Moon and Phantom Chase, each with its palette gradient
+and animation pattern.*
+
+![Christmas and Everyday scenes](screenshots/02-christmas-scenes.png)
+
+*Christmas gallery — Classic Christmas, Winter Wonderland, Candy
+Cane, Northern Lights, Golden Noël — and Everyday — Sunset Glow and
+Ocean Breeze.*
+
+![A scene playing, with the now-playing bar](screenshots/03-scene-playing.png)
+
+*Haunted Mansion playing: the active card is highlighted with a Stop
+button, and the now-playing bar at the bottom gives live speed
+control and stop.*
+
+## Features
+
+- **Light cards** — per-light power, brightness slider, colour
+  presets + custom picker, colour temperature (2000–9000 K)
+- **Scene gallery** — 12 one-tap dynamic scenes, grouped by occasion:
   - 🎃 Halloween: Haunted Mansion, Jack-o'-Lantern, Witch's Brew, Blood Moon, Phantom Chase
   - 🎄 Christmas: Classic Christmas, Winter Wonderland, Candy Cane, Northern Lights, Golden Noël
   - ✨ Everyday: Sunset Glow, Ocean Breeze
-- **Now-playing bar** — live speed control while a scene runs
+- **Now-playing bar** — live speed control (0.2–2.0×) while a scene runs
 - **Per-light effects** — 🕯️ Candle (soft warm flicker) and 🔥 Fireplace
-  (ember reds with bright flares), Hue-style: apply to a single light from
-  its card and it loops on the bridge until you change that light
-- **Auto-discovery** — multicast scan finds LAN-enabled Govee lights; manual IP add for other subnets
-- **Music sync** — beat-driven light shows (pulse, chase, strobe, flashes, buildup) from Music Assistant (Spotify + local files; Plex as backup). The bridge analyses the audio itself for the beat — Spotify and Music Assistant expose no tempo data
-- **Presets** — tie a playlist to a scene and pattern, with tags and favourites; one tap starts the playlist and the light show together
-- **Favicon** — a glowing rainbow "G" (`static/favicon.svg` + PNG/ICO
-  fallbacks; regenerate the rasters with `python3 make_favicon.py`)
+  (ember reds with bright flares), Hue-style: apply to a single light
+  from its card and it loops on the bridge until you change that light
+- **Rooms and zones** — group lights any way you like; a light can
+  belong to any combination of rooms and zones, nothing is excluded.
+  Group power, brightness, colour, colour-temp and scene fan out to
+  every member light. Deleting a room or zone never deletes lights.
+- **Auto-discovery** — multicast scan finds LAN-enabled Govee lights;
+  manual IP add for lights on another subnet
+- **Music sync** — beat-driven light shows (pulse, chase, strobe,
+  flashes, buildup) from Music Assistant (Spotify + local files;
+  Plex as backup). The bridge analyses the audio itself for the
+  beat — neither Spotify nor Music Assistant exposes tempo data
+- **Presets** — tie a playlist to a scene and pattern, with tags and
+  favourites; one tap starts the playlist and the light show together
+- **PWA** — installable home-screen app, no App Store, no native build
 
-## Quickstart (Docker — recommended)
+## Quickstart
 
-The stack is two containers on a Linux host on the same subnet/VLAN
-as the lights (an Ubuntu Server VM, or a Raspberry Pi). Docker
-Desktop on Windows/macOS can't do host networking, so this stack
-can't run there — see the Windows executable below for that path.
+### Prerequisites
+
+- A **Linux host with Docker** on the same subnet/VLAN as the lights
+  (an Ubuntu Server VM, or a Raspberry Pi). Host networking is
+  required: Govee discovery uses UDP multicast and Music Assistant
+  discovers players over mDNS/uPnP, and a bridged container network
+  hides both. Docker Desktop on macOS does not support host
+  networking, so this stack cannot run there.
+- **LAN Control enabled on each light** in the Govee Home app:
+  device → settings gear → LAN Control → on.
+
+### Run it
+
+```bash
+git clone https://github.com/mtaylor45/govee-lan-bridge.git
+cd govee-lan-bridge
+```
+
+Edit `docker-compose.yml`:
+
+1. **Music Assistant token** — start the stack once, open Music
+   Assistant at `http://<host>:8095`, create a long-lived token in
+   Settings → Security, and paste it in as `MA_TOKEN`
+   (uncomment the line). Without it, music sync and presets are
+   unavailable and the bridge reports Music Assistant as
+   not configured.
+2. **Music library** — point the `/music` volume at your library
+   (the compose file uses `/mnt/user/music:/music:ro` as an
+   example; change the left-hand path to where yours lives).
+   Mounted read-only; the bridge never writes to your library.
+
+Then:
 
 ```bash
 docker compose up --build -d
 ```
 
 That starts Music Assistant (`:8095`) and the bridge (`:8055`),
-both host-networked (required — Govee discovery is UDP multicast
-and Music Assistant discovers players over mDNS/uPnP).
+both host-networked. Open the UI at `http://<host>:8055/` from any
+browser or phone on the same network.
 
-1. **Enable LAN Control on each light** in the Govee Home app:
-   device → settings gear → LAN Control → on.
-   (Your Permanent Lights Pro, Outdoor Spotlight and Ground Lights all support it.)
-2. **Set up Music Assistant** (once, at `http://<host>:8095`):
-   add providers — Spotify (OAuth in MA), Filesystem (point it at
-   your library, mounted read-only at `/music` in compose),
-   Plex if you use it — then create a long-lived token in
-   Settings → Security and put it in `docker-compose.yml` as
-   `MA_TOKEN` (or in `data/ma.json` as `{"url": …, "token": …}`).
-   Music Assistant handles Spotify auth itself, so no Spotify
-   developer app is needed for music sync.
-3. **Open the UI**: `http://<host>:8055/` on any browser, phone or
-   desktop, on the same network.
+Rooms, zones, presets, Spotify tokens and the audio-analysis cache
+live in `./data` (mounted volume), so rebuilds never wipe them.
+Music Assistant's own data lives in `./ma-data`.
 
-Running without Docker is still supported:
+## Configuration
 
-```bash
-pip install -r requirements.txt
-python3 bridge.py
-```
+All configuration is environment variables on the bridge service in
+`docker-compose.yml`. Never commit real values.
+
+| Variable | Required | What it is |
+|---|---|---|
+| `MA_URL` | For music sync | Music Assistant websocket, default `ws://127.0.0.1:8095/ws` |
+| `MA_TOKEN` | For music sync | Long-lived token from Music Assistant → Settings → Security |
+| `PLEX_URL` | Optional | Plex server, e.g. `http://<plex-host>:32400` (backup source) |
+| `PLEX_TOKEN` | Optional | Plex token (backup source) |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Optional, legacy | Direct Spotify sync fallback (see below); Music Assistant handles Spotify auth itself, so these are not needed for music sync |
+| `SPOTIFY_REDIRECT_URI` | Optional, legacy | Must match the redirect URI registered in the Spotify developer dashboard; default `http://localhost:8055/api/spotify/callback` |
+| `TZ` | Optional | Timezone for Music Assistant, e.g. `America/New_York` |
+
+| Port | Service |
+|---|---|
+| `8055` | Govee LAN Bridge (web UI + API) |
+| `8095` | Music Assistant (web UI + websocket) |
+
+## Music library setup (Music Assistant)
+
+Music Assistant is the music brain: one library across Spotify,
+local files and Plex, played to any networked speaker. In its UI
+(`http://<host>:8095`, once):
+
+1. Add providers — **Spotify** (OAuth in Music Assistant),
+   **Filesystem** (point it at `/music`, the read-only mount from
+   the compose file), **Plex** if you use it.
+2. Create the long-lived token (Settings → Security) and put it in
+   `docker-compose.yml` as `MA_TOKEN`.
+3. Restart the bridge (`docker compose restart govee-lan-bridge`).
+
+No Spotify developer app, redirect URI or client secret is needed
+for music sync — Music Assistant handles Spotify auth itself.
 
 ## How it works
 
-- Browsers can't speak UDP, so `bridge.py` (Flask) translates HTTP REST
-  calls into Govee LAN commands (UDP port 4003: `turn`, `brightness`,
-  `colorwc`, `devStatus`).
+- Browsers can't speak UDP, so `bridge.py` (Flask) translates HTTP
+  REST calls into Govee LAN commands (UDP port 4003: `turn`,
+  `brightness`, `colorwc`, `devStatus`).
 - Discovery uses the LAN multicast scan (`239.255.255.250:4001`).
 - The scene engine interpolates palettes in a background thread
   (~8 fps) with per-light phase offsets, so multi-light setups look
   organic rather than lockstep. Animation patterns: `fade`, `chase`,
   `flicker`, `sparkle`, `pulse`.
-- Starting a scene turns the selected lights on first; setting a manual
-  colour or power state stops the running scene.
-- Effects run one loop per light (~10 fps random-walk flicker). Starting an
-  effect stops any running scene, starting a scene stops all effects, and
-  setting that light's power or colour stops its effect — the same
-  hand-off rules as scenes.
+- Starting a scene turns the selected lights on first; setting a
+  manual colour or power state stops the running scene.
+- Effects run one loop per light (~10 fps random-walk flicker).
+  Starting an effect stops any running scene, starting a scene stops
+  all effects, and setting that light's power or colour stops its
+  effect — the same hand-off rules as scenes.
 - **Music sync** runs in `MusicSyncEngine` beside the scene/effect
   engines, with the same hand-off rules. It reads now-playing from
   Music Assistant over a websocket, works the beat out with its own
@@ -113,6 +200,10 @@ starts the pattern on its lights. Presets live in `data/presets.json`
 and are managed from the Presets section of the UI (create, edit,
 duplicate, delete, favourite) or the `/api/presets` endpoints.
 
+A preset can also chain patterns (e.g. pulse for the verse, buildup
++ strobe for the chorus), stored as an ordered list of
+`{pattern, bars}` steps.
+
 ## Strobe safety
 
 Strobing carries a real photosensitivity risk, so the engine enforces
@@ -139,8 +230,8 @@ flash rate before it starts.
 | POST | `/api/scenes/start` | `{"scene": id, "devices"?: [...], "speed"?: 0.2-2.0}` |
 | POST | `/api/scenes/stop` | stop the running scene |
 | GET | `/api/status` | bridge + engine status |
-| GET/POST | `/api/rooms`, `/api/rooms/<id>` | list/create/update/delete rooms |
-| GET/POST | `/api/zones`, `/api/zones/<id>` | list/create/update/delete zones |
+| GET/POST | `/api/rooms`, `/api/zones` | list / create room or zone |
+| PUT/DELETE | `/api/rooms/<id>`, `/api/zones/<id>` | update / delete room or zone |
 | POST | `/api/rooms/<id>/power`, `/brightness`, `/color`, `/color-temp`, `/scene` | group fan-out |
 | POST | `/api/zones/<id>/power`, `/brightness`, `/color`, `/color-temp`, `/scene` | group fan-out |
 | GET | `/api/spotify/status` | configured/linked + redirect URI to register |
@@ -171,9 +262,11 @@ excluded. Deleting a room or zone never deletes lights. Group controls
 (power, brightness, colour, colour-temp, scene) fan out to every member
 light, and stop any running scene first, exactly like a manual change.
 
-## Spotify sync (no microphone)
+## Spotify sync, direct (legacy fallback)
 
-Sync follows your Spotify playback using the Web API only:
+Music Assistant is the primary music path now. The bridge's own
+Spotify sync is kept as a legacy fallback for direct Spotify
+playback without Music Assistant:
 
 1. Create an app at the [Spotify developer dashboard](https://developer.spotify.com/dashboard)
    and note its Client ID and Client Secret.
@@ -194,86 +287,19 @@ Sync follows your Spotify playback using the Web API only:
 
 Honest limit: Spotify closed its audio-features and audio-analysis
 endpoints to new apps on 27 November 2024, so a new developer app gets
-no BPM and no beat grid. Sync v1 is therefore track-aware, not
+no BPM and no beat grid. Direct sync is therefore track-aware, not
 beat-matched: palettes change with the track (album-art colours when
 the page can read them, preset rotation otherwise), colours move on an
 intensity-driven pulse, and motion pauses when playback pauses. No
 microphone is used, by design. True beat scripts would need Spotify
 extended-quota access for the analysis endpoint.
 
-## Docker
-
-See the quickstart above — `docker compose up --build -d` starts the
-bridge and Music Assistant together. Host networking is required:
-Govee discovery uses UDP multicast and control uses UDP, which a
-bridged container network cannot receive, and Music Assistant needs
-the same Layer 2 network to find players. Rooms, zones, presets and
-Spotify tokens live in `./data` (mounted volume), so rebuilds never
-wipe them. Music Assistant's own data lives in `./ma-data`; the
-local library is mounted read-only at `/music` — adjust the path in
-`docker-compose.yml` to where yours lives. Credentials
-(`MA_TOKEN`, `PLEX_TOKEN`, Spotify) go in the `environment:` block
-of `docker-compose.yml` (commented placeholders included) — never
-commit real values.
-
-## Windows executable (.exe)
-
-Yes — the bridge packages as a single portable Windows executable with
-[PyInstaller](https://pyinstaller.org/). No installer needed:
-double-click to run.
-
-**Build it (once, on the Windows desktop):**
-
-    build_exe.bat
-
-That installs PyInstaller, builds `govee-bridge.spec`, and leaves
-`dist\GoveeBridge.exe`. Copy that one file anywhere (e.g. Desktop) and
-double-click it: a console window opens showing devices found, the
-browser opens to the UI automatically, and the server runs on :8055
-until you close the console window. A `data\` folder (rooms, zones,
-Spotify token) is created next to the .exe on first run — keep it
-beside the .exe when you move or update it.
-
-**First-run notes:**
-
-- Windows Firewall will ask whether to allow it on networks — allow on
-  private networks so the phone can reach it.
-- SmartScreen will warn that the publisher is unknown (the .exe is
-  unsigned) — More info → Run anyway.
-- For start-at-logon, point the existing scheduled-task setup at
-  `GoveeBridge.exe` instead of the Python script.
-- The .exe itself cannot be built here: PyInstaller does not
-  cross-compile, so a Windows .exe must be built on Windows. The
-  frozen-path handling in `bridge.py` (static files from the bundle,
-  `data\` next to the .exe) was verified by simulating a frozen run.
-
-## Full Windows installer
-
-For a real installed program (Start Menu shortcut, Add/Remove
-Programs entry, uninstaller), build the Inno Setup installer:
-
-1. Install free [Inno Setup 6](https://jrsoftware.org/isdl.php)
-   (defaults are fine).
-2. Run `build_installer.bat` — it builds the .exe first if needed,
-   then compiles `govee-bridge-installer.iss`.
-3. Run `installer\GoveeBridgeSetup.exe`.
-
-The installer is per-user by design (no admin rights needed) and
-defaults to `%LOCALAPPDATA%\Programs\GoveeBridge`, so the `data\`
-folder next to the .exe stays writable. Options during setup: desktop
-shortcut (on by default), launch at Windows startup (off by default),
-and launch right after install. A running bridge is closed
-automatically before an upgrade so the .exe can be replaced.
-Uninstall deliberately leaves `data\` behind, so reinstalling keeps
-your rooms, zones and Spotify link — delete that folder by hand for a
-clean slate. Bump `AppVersion` in the `.iss` for each release.
-
 ## Home-screen app (PWA)
 
 The bridge ships as an installable home-screen app — no App Store, no
 native build. On your iPhone, open the bridge URL in Safari → Share →
 Add to Home Screen. It launches fullscreen with the Govee Hue icon and
-name, and the desktop keeps running scenes regardless of the phone.
+name, and the bridge keeps running scenes regardless of the phone.
 
 How it is wired: `static/manifest.webmanifest` (name, icons, standalone
 display) plus `static/sw.js` (service worker: app shell cached, `/api/*`
@@ -281,9 +307,64 @@ always network-only so device state is never served stale), linked from
 `static/index.html`.
 
 One honest caveat: the service worker only registers over HTTPS (a secure
-context). Over plain `http://<tailscale-ip>:8055` the home-screen icon
+context). Over plain `http://<host>:8055` the home-screen icon
 and fullscreen launch work fine, but offline caching does not — for that,
 put Tailscale HTTPS (`tailscale serve`) in front of the bridge.
+
+## Troubleshooting
+
+- **No lights found after rescan** — enable LAN Control on each light
+  in the Govee Home app (device → settings gear → LAN Control → on),
+  then hit Rescan. The bridge previously found zero devices until
+  this was enabled per light.
+- **Discovery finds nothing, but the lights are on** — the host must
+  be on the same subnet/VLAN as the lights. Multicast discovery does
+  not cross VLAN boundaries. If the host cannot share the lights'
+  subnet, add lights manually by IP (Lights → Manual IP) — control
+  still works, only discovery is lost.
+- **Music sync says Music Assistant is not configured** — set
+  `MA_URL` and `MA_TOKEN` in `docker-compose.yml` and restart the
+  bridge container. `GET /api/music/status` shows the connection
+  state and the reason.
+- **Presets do nothing** — presets need Music Assistant (they start
+  a playlist on an MA player). Check the MA connection first.
+- **Strobe never fires** — strobe is opt-in per preset and
+  auto-disables without beat lock. Check the preset's strobe setting
+  and the beat-lock state in `/api/music-sync/status`.
+- **Containers won't start** — check `docker compose logs`. Host
+  networking is required; if the host's Docker cannot do host
+  networking, this stack cannot run there.
+
+## Project structure
+
+```
+.
+├── bridge.py            # Flask app: HTTP <-> Govee LAN, scene/effect/
+│                        # music-sync engines, rooms/zones, presets, Spotify
+├── ma_client.py         # Music Assistant websocket client
+├── music_sync.py        # MusicSyncEngine: pulse/chase/strobe/flashes/buildup
+├── presets.py           # Preset store (data/presets.json)
+├── audio/
+│   └── beatclock.py     # aubio pre-analysis + BPM-fallback beat clock
+├── static/              # Web UI + PWA (manifest, service worker, icons)
+├── docs/
+│   └── music-sync-design.md   # Design doc: Docker + Music Assistant + presets
+├── HUE-UX-DEV-PLAN.md   # Original UX research plan (Hue app analysis)
+├── Dockerfile           # Bridge image (python:3.12-slim + libsndfile for aubio)
+├── docker-compose.yml   # Bridge + Music Assistant stack (host networking)
+├── requirements.txt     # flask, websocket-client, numpy, aubio
+├── make_favicon.py      # Regenerates the favicon rasters from favicon.svg
+└── screenshots/         # UI screenshots used in this README
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Ground rules: no secrets
+ever (tokens live in `data/` or environment variables), local-first
+(nothing phones home), no exclusions in rooms/zones, honest limits
+(the beat is derived by the bridge — never claim it comes from
+Spotify or Music Assistant), and strobe safety caps are not to be
+weakened.
 
 ## Notes
 
@@ -292,5 +373,9 @@ put Tailscale HTTPS (`tailscale serve`) in front of the bridge.
 - The Permanent Lights Pro is RGBIC (segmented); the LAN API addresses
   the whole fixture as one zone, so chase effects run across fixtures
   rather than within one strip.
-- Keep the bridge on the same subnet/VLAN as the lights — multicast
-  discovery won't cross VLAN boundaries (your IoT VLAN 10 note applies).
+- Keep the bridge host on the same subnet/VLAN as the lights —
+  multicast discovery won't cross VLAN boundaries.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).

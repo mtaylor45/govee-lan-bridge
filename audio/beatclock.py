@@ -13,7 +13,7 @@ so the bridge derives the beat itself, in layers:
   file tags / MA track metadata; a free-running beat clock re-synced
   on track start and on elapsed-time reports. Drifts, carries no
   volume envelope — used when A is unavailable, and as the safety net
-  that keeps lights moving rather than frozen.
+  that keeps lights moving rather than stuck.
 
 **Option B — live audio tap — is deliberately NOT implemented here.**
 See :class:`LiveAudioTap`: it needs a player on the analysis host
@@ -205,7 +205,7 @@ class BeatClock:
         self._accent_beats = set()     # beat indices with high energy
         self._duration = None
         self._track_start = None       # wall time of position 0
-        self._frozen_pos = 0.0         # position while paused
+        self._paused_pos = 0.0         # position while paused
         self._playing = False
 
     # -- track setup ---------------------------------------------------------
@@ -229,7 +229,7 @@ class BeatClock:
             self._playing = bool(track.get("is_playing"))
             progress = (track.get("progress_ms") or 0) / 1000.0
             self._track_start = time.time() - progress
-            self._frozen_pos = progress
+            self._paused_pos = progress
             self._duration = (track.get("duration_ms") or 0) / 1000.0 or None
             bpm = bpm_override
             if bpm is None:
@@ -268,7 +268,7 @@ class BeatClock:
             progress = (progress_ms or 0) / 1000.0
             if is_playing:
                 self._track_start = time.time() - progress
-            self._frozen_pos = progress
+            self._paused_pos = progress
             self._playing = bool(is_playing)
 
     def clear(self):
@@ -280,7 +280,7 @@ class BeatClock:
             self._energy = []
             self._accent_beats = set()
             self._track_start = None
-            self._frozen_pos = 0.0
+            self._paused_pos = 0.0
             self._playing = False
 
     # -- queries -------------------------------------------------------------
@@ -288,9 +288,9 @@ class BeatClock:
     def _position(self, now):
         """Track position in seconds at wall time ``now``."""
         if self._track_start is None:
-            return self._frozen_pos
+            return self._paused_pos
         if not self._playing:
-            return self._frozen_pos
+            return self._paused_pos
         return max(0.0, now - self._track_start)
 
     def is_locked(self):

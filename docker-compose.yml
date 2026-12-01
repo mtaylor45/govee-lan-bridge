@@ -11,8 +11,7 @@
 # Deploy on a Linux host on the same subnet/VLAN as the lights
 # (Ubuntu Server VM on Proxmox, or a Raspberry Pi). Docker Desktop
 # on Windows/macOS does NOT support host networking, so this stack
-# cannot run there — the Windows .exe remains the fallback for the
-# bridge alone.
+# cannot run there — a Linux host is required.
 #
 # Rooms, zones, presets, Spotify tokens and the analysis cache live
 # in ./data (mounted volume) so a container rebuild never wipes them.

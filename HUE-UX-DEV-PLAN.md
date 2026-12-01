@@ -15,9 +15,9 @@ excluded from release zips.
   available to a new developer app. No mic path is built, by choice.
 - **No exclusions enforced** for any device or room — the user decides
   membership at runtime.
-- **Scheduler host: the Windows desktop, on 24/7.** Plus a Docker
-  image + compose file for easy deployment to a Raspberry Pi (host
-  networking required for UDP multicast discovery).
+- **Scheduler host: the Docker host (Ubuntu Server VM), on 24/7.**
+  The bridge runs as a container; host networking is required for
+  UDP multicast discovery.
 
 ## 0. Method note — what "REA" meant here, honestly
 
@@ -136,7 +136,7 @@ One dashboard with these building blocks:
   sunrise/sunset (bridge computes solar events from home coordinates).
 - **Local execution**: on Bridge Pro, routines run on the bridge itself,
   so they survive phone-offline and internet outages. This is the model to
-  copy: the bridge (desktop) is the scheduler, not the phone.
+  copy: the bridge (in Docker) is the scheduler, not the phone.
 
 ### 1.5 Sync — TV, music, games (and Spotify in depth)
 
@@ -232,9 +232,10 @@ box / TV app, desktop sync app, and Spotify.
 
 ## 4. Design principles for the bridge (adopted, not copied)
 
-1. **Server-side everything.** The desktop bridge owns scenes, effects,
-   schedules and sync, exactly as Hue's bridge owns routines. The phone
-   is a remote, never the engine — this is what makes the PWA viable.
+1. **Server-side everything.** The bridge in its Docker container
+   owns scenes, effects, schedules and sync, exactly as Hue's bridge
+   owns routines. The phone is a remote, never the engine — this is
+   what makes the PWA viable.
 2. **Spaces before lights.** Every control surface starts from a space
    (room, zone, sync group), with per-light control one tap deeper.
    This is the single biggest UX upgrade over the current flat list.
@@ -319,7 +320,7 @@ box / TV app, desktop sync app, and Spotify.
 
 ### Phase 3 — Automations: fades, timers, sun-relative schedules
 
-- **Scheduler in the bridge** (desktop process, survives phone-off):
+- **Scheduler in the bridge** (container process, survives phone-off):
   a lightweight job loop (thread + persisted schedule table), checked
   every 30 s. No new dependencies.
 - **Wake up**: pick room/zone, target time, repeat days, fade duration
@@ -470,7 +471,7 @@ box / TV app, desktop sync app, and Spotify.
 
 All four answered 2026-10-25 — see the Decisions block at the top.
 In short: rooms/zones are his call at runtime; Spotify pursued, no mic;
-no exclusions enforced; desktop is always on, plus Docker for the Pi.
+no exclusions enforced; the bridge runs in Docker, always on.
 The standing rule about never driving lights without his order still
 applies to the bridge's own actions — but membership of rooms/zones is
 entirely his choice, with no enforced exclusions.
