@@ -1,0 +1,443 @@
+"""Music Assistant client — websocket to the MA server (design §4).
+
+MA 2.x speaks a small JSON-RPC-style protocol over ``ws://<host>:8095/ws``:
+
+* client -> server: ``{"message_id": "...", "command": "players/all",
+  "args": {...}}``
+* server -> client: ``{"message_id": "...", "result": <any>}``
+* server -> client: ``{"event": "player_updated", "object_id": "...",
+  "data": <any>}`` (push)
+
+Authentication (MA 2.7+) uses a long-lived token (MA Settings ->
+Security) sent with the ``auth`` command. The client keeps one
+persistent connection with auto-reconnect and re-fetches player/queue
+state on any event, plus a periodic poll as a backstop — so
+now-playing stays correct even if an event name differs between MA
+versions.
+
+What MA does NOT give: any beat, tempo, waveform or loudness data.
+The beat is derived by the bridge itself (see ``audio.beatclock``),
+never fetched from MA or Spotify.
+
+Everything here degrades gracefully: if ``websocket-client`` is not
+installed, or no URL/token is configured, or the server is
+unreachable, the client reports that in :meth:`status` and every
+method returns ``None``/``False`` instead of raising. The bridge
+must never crash because the music server is down.
+"""
+
+import json
+import threading
+import time
+import uuid
+
+try:
+    import websocket  # websocket-client
+except ImportError:  # pragma: no cover - degraded mode
+    websocket = None
+
+
+def _norm_track(item, player, elapsed_s):
+    """Normalise an MA media item + player into the bridge's track shape."""
+    if not item:
+        return None
+    artists = []
+    for a in item.get("artists") or []:
+        if isinstance(a, dict):
+            artists.append(a.get("name"))
+        elif isinstance(a, str):
+            artists.append(a)
+    album = item.get("album") or {}
+    images = item.get("image") or album.get("images") or []
+    art = None
+    if isinstance(images, str):
+        art = images
+    elif images:
+        first = images[0]
+        art = first.get("url") if isinstance(first, dict) else first
+    return {
+        "track_id": item.get("uri") or item.get("item_id") or item.get("id"),
+        "name": item.get("name"),
+        "artists": [a for a in artists if a],
+        "album": album.get("name") if isinstance(album, dict) else None,
+        "art_url": art,
+        "duration_ms": (item.get("duration") or 0) * 1000
+        if item.get("duration") else None,
+        "progress_ms": int(elapsed_s * 1000) if elapsed_s is not None else None,
+        "is_playing": (player or {}).get("state") == "playing",
+        "player_id": (player or {}).get("player_id"),
+        "player_name": (player or {}).get("name"),
+        "volume": (player or {}).get("volume_level"),
+        "provider": item.get("provider"),
+        "uri": item.get("uri"),
+        # Raw MA metadata the beat clock may use (BPM tags etc.).
+        "metadata": item.get("metadata") or {},
+    }
+
+
+class MusicAssistantClient:
+    """Persistent websocket client to a Music Assistant server."""
+
+    def __init__(self, url="", token=""):
+        self.url = (url or "").strip()
+        self.token = (token or "").strip()
+        self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
+        self._ws = None
+        self._thread = None
+        self._running = False
+        self._connected = False
+        self._authenticated = False
+        self._auth_tried = False
+        self._error = None
+        self._pending = {}          # message_id -> {"event": Event, "result": ...}
+        self._players = {}          # player_id -> player dict
+        self._queues = {}           # queue_id -> queue dict
+        self._playlists = []
+        self._last_seen = 0.0
+        self._server_info = {}
+
+    # ------------------------------------------------------------------
+    # configuration / lifecycle
+    # ------------------------------------------------------------------
+
+    def configure(self, url, token):
+        """Re-point the client (e.g. after the token is set). Restarts."""
+        self.stop()
+        self.url = (url or "").strip()
+        self.token = (token or "").strip()
+        self.start()
+
+    @property
+    def configured(self):
+        return bool(self.url and self.token)
+
+    def start(self):
+        """Start the background connection thread. No-op if unconfigured."""
+        if self._running:
+            return
+        if websocket is None:
+            self._error = "websocket-client not installed"
+            return
+        if not self.configured:
+            self._error = "not configured (set MA_URL and MA_TOKEN)"
+            return
+        self._running = True
+        self._error = None
+        self._thread = threading.Thread(target=self._run_loop, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._running = False
+        ws = self._ws
+        if ws is not None:
+            try:
+                ws.close()
+            except Exception:
+                pass
+        t = self._thread
+        if t and t.is_alive():
+            t.join(timeout=3)
+        self._thread = None
+        with self._lock:
+            self._connected = False
+            self._authenticated = False
+
+    # ------------------------------------------------------------------
+    # connection loop
+    # ------------------------------------------------------------------
+
+    def _run_loop(self):
+        backoff = 1.0
+        while self._running:
+            try:
+                self._connect_once()
+                backoff = 1.0
+            except Exception as e:  # noqa: BLE001 - reconnect loop
+                with self._lock:
+                    self._connected = False
+                    self._authenticated = False
+                    self._error = str(e)
+            if not self._running:
+                break
+            time.sleep(backoff)
+            backoff = min(backoff * 2, 30.0)
+
+    def _connect_once(self):
+        ws = websocket.WebSocketApp(
+            self.url,
+            on_open=self._on_open,
+            on_message=self._on_message,
+            on_error=self._on_error,
+            on_close=self._on_close,
+        )
+        with self._lock:
+            self._ws = ws
+        ws.run_forever(ping_interval=30, ping_timeout=10)
+
+    def _on_open(self, ws):
+        with self._lock:
+            self._connected = True
+            self._error = None
+            self._last_seen = time.time()
+        if self.token:
+            self._authenticate()
+
+    def _on_close(self, ws, code, reason):
+        with self._lock:
+            self._connected = False
+            self._authenticated = False
+
+    def _on_error(self, ws, error):
+        with self._lock:
+            self._error = str(error)
+
+    def _authenticate(self):
+        """Send the auth command; tolerate servers that don't need it."""
+        try:
+            res = self._send_command("auth", {"token": self.token},
+                                     timeout=10)
+        except Exception as e:  # noqa: BLE001
+            with self._lock:
+                self._error = "auth failed: %s" % e
+            return
+        with self._lock:
+            if isinstance(res, dict) and res.get("error"):
+                msg = str(res["error"]).lower()
+                if "unknown command" in msg or "invalid command" in msg:
+                    # Older MA without the auth command: proceed unauthenticated.
+                    self._authenticated = True
+                    self._error = "auth command unsupported; continuing unauthenticated"
+                else:
+                    self._authenticated = False
+                    self._error = "auth failed: %s" % res["error"]
+            else:
+                self._authenticated = True
+                self._error = None
+        self._auth_tried = True
+        if self._authenticated:
+            self._refresh_state()
+
+    # ------------------------------------------------------------------
+    # message handling
+    # ------------------------------------------------------------------
+
+    def _on_message(self, ws, message):
+        try:
+            msg = json.loads(message)
+        except ValueError:
+            return
+        with self._lock:
+            self._last_seen = time.time()
+        mid = msg.get("message_id")
+        if mid is not None and mid in self._pending:
+            with self._cond:
+                self._pending[mid]["result"] = msg.get("result", msg)
+                self._pending[mid]["event"].set()
+            return
+        if "event" in msg:
+            # Push event (player_updated, queue_updated, ...): state may
+            # have changed — re-fetch (debounced by the refresh itself).
+            if msg.get("event") in ("player_updated", "queue_updated",
+                                    "player_queue_updated", "player_added",
+                                    "player_removed"):
+                threading.Thread(target=self._refresh_state,
+                                 daemon=True).start()
+            return
+        if msg.get("message_id") == "server_info" or "server_info" in msg:
+            with self._lock:
+                self._server_info = msg.get("result", msg)
+
+    def _send_command(self, command, args=None, timeout=10):
+        """Send a command and wait for its result. Raises on failure."""
+        ws = self._ws
+        if ws is None or not self._connected:
+            raise RuntimeError("not connected to Music Assistant")
+        mid = uuid.uuid4().hex[:12]
+        event = threading.Event()
+        with self._cond:
+            self._pending[mid] = {"event": event, "result": None}
+        try:
+            ws.send(json.dumps({"message_id": mid, "command": command,
+                                "args": args or {}}))
+        except Exception:
+            with self._cond:
+                self._pending.pop(mid, None)
+            raise
+        if not event.wait(timeout):
+            with self._cond:
+                self._pending.pop(mid, None)
+            raise TimeoutError("no reply to %s" % command)
+        with self._cond:
+            result = self._pending.pop(mid, None)
+        if isinstance(result, dict):
+            return result.get("result", result)
+        return result
+
+    def _refresh_state(self):
+        """Pull players, queues and playlists; tolerant of partial data."""
+        try:
+            players = self._send_command("players/all", timeout=10)
+        except Exception:
+            return
+        try:
+            queues = self._send_command("player_queues/all", timeout=10)
+        except Exception:
+            queues = []
+        try:
+            playlists = self._send_command("playlists/all", timeout=10)
+        except Exception:
+            playlists = []
+        with self._lock:
+            if isinstance(players, list):
+                self._players = {p.get("player_id"): p for p in players
+                                 if isinstance(p, dict) and p.get("player_id")}
+            if isinstance(queues, list):
+                self._queues = {q.get("queue_id"): q for q in queues
+                                if isinstance(q, dict) and q.get("queue_id")}
+            if isinstance(playlists, list):
+                self._playlists = playlists
+            self._last_seen = time.time()
+
+    # ------------------------------------------------------------------
+    # public API
+    # ------------------------------------------------------------------
+
+    def status(self):
+        with self._lock:
+            return {
+                "configured": self.configured,
+                "connected": self._connected,
+                "authenticated": self._authenticated,
+                "error": self._error,
+                "players": len(self._players),
+                "server": self._server_info.get("version")
+                if isinstance(self._server_info, dict) else None,
+                "last_seen": self._last_seen or None,
+            }
+
+    def players(self):
+        """Cached player list (empty when not connected)."""
+        if not self._connected:
+            self._refresh_state()
+        with self._lock:
+            out = []
+            for p in self._players.values():
+                out.append({
+                    "player_id": p.get("player_id"),
+                    "name": p.get("name"),
+                    "state": p.get("state"),
+                    "volume_level": p.get("volume_level"),
+                    "powered": p.get("powered"),
+                    "available": p.get("available", True),
+                })
+            return out
+
+    def playlists(self):
+        if not self._connected:
+            self._refresh_state()
+        with self._lock:
+            out = []
+            for pl in self._playlists:
+                if not isinstance(pl, dict):
+                    continue
+                out.append({
+                    "uri": pl.get("uri"),
+                    "name": pl.get("name"),
+                    "provider": pl.get("provider"),
+                    "item_id": pl.get("item_id"),
+                })
+            return out
+
+    def _elapsed_for(self, player):
+        """Elapsed seconds for a player: queue first, then the player."""
+        pid = player.get("player_id")
+        with self._lock:
+            q = self._queues.get(pid) or {}
+        elapsed = q.get("elapsed_time")
+        if elapsed is None:
+            elapsed = player.get("elapsed_time")
+        return elapsed
+
+    def _current_item_for(self, player):
+        pid = player.get("player_id")
+        item = player.get("current_item")
+        if item:
+            return item
+        with self._lock:
+            q = self._queues.get(pid) or {}
+        idx = q.get("current_index")
+        items = q.get("items") or []
+        if idx is not None and 0 <= idx < len(items):
+            return items[idx]
+        return None
+
+    def now_playing(self, player_id=None):
+        """Normalised now-playing track for one player (or the playing one).
+
+        Returns None when nothing is playing or MA is unreachable.
+        """
+        with self._lock:
+            players = list(self._players.values())
+        if not players:
+            self._refresh_state()
+            with self._lock:
+                players = list(self._players.values())
+        if not players:
+            return None
+        target = None
+        if player_id:
+            target = next((p for p in players
+                           if p.get("player_id") == player_id), None)
+        if target is None:
+            target = next((p for p in players
+                           if p.get("state") == "playing"), None)
+        if target is None:
+            target = next((p for p in players
+                           if p.get("current_item")), None)
+        if target is None:
+            return None
+        item = self._current_item_for(target)
+        if not item:
+            return None
+        return _norm_track(item, target, self._elapsed_for(target))
+
+    def play_media(self, player_id, uri, name=None):
+        """Start a playlist/track URI on a player. Returns True on success."""
+        if not player_id or not uri:
+            return False
+        try:
+            res = self._send_command(
+                "player_queues/play_media",
+                {"queue_id": player_id,
+                 "media": {"uri": uri, "name": name or uri},
+                 "option": "replace"}, timeout=15)
+        except Exception:
+            return False
+        return not (isinstance(res, dict) and res.get("error"))
+
+    def play(self, player_id):
+        try:
+            self._send_command("players/play", {"player_id": player_id},
+                               timeout=10)
+            return True
+        except Exception:
+            return False
+
+    def pause(self, player_id):
+        try:
+            self._send_command("players/pause", {"player_id": player_id},
+                               timeout=10)
+            return True
+        except Exception:
+            return False
+
+    def volume_set(self, player_id, level):
+        try:
+            self._send_command(
+                "players/volume_set",
+                {"player_id": player_id, "volume_level": int(level)},
+                timeout=10)
+            return True
+        except Exception:
+            return False

@@ -1,0 +1,38 @@
+# Govee LAN Bridge — container image (design §3).
+#
+# Host networking is REQUIRED, not optional: Govee discovery uses UDP
+# multicast (239.255.255.250:4001) and control uses UDP to port 4003.
+# A bridged container network cannot receive the multicast replies, so
+# discovery would find zero lights. Host mode also keeps the port
+# mapping trivial: the bridge is on :8055 of the host.
+#
+# aubio (beat analysis) needs libsndfile at runtime. On ARM64
+# (Raspberry Pi) verify the aubio wheel at build time — if no wheel
+# is available, add build-essential + libsndfile1-dev + libfftw3-dev
+# and build aubio from source, or install it from piwheels.
+
+FROM python:3.12-slim
+
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY bridge.py ma_client.py music_sync.py presets.py .
+COPY audio ./audio
+COPY static ./static
+
+# Rooms, zones, presets, Spotify tokens and analysis cache persist here
+# (mount a volume over it).
+VOLUME /app/data
+
+EXPOSE 8055
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8055/api/status', timeout=4)"
+
+CMD ["python", "bridge.py"]

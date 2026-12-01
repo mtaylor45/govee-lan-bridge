@@ -1,0 +1,26 @@
+# Runtime state — never commit. data/ holds rooms, zones, presets,
+# Spotify tokens, Music Assistant config and the audio-analysis cache.
+data/
+ma-data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Secrets / local config
+.env
+*.log
+
+# Build outputs (Windows .exe / installer are built on Windows)
+dist/
+build/
+installer/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

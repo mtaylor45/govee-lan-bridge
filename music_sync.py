@@ -1,0 +1,402 @@
+"""MusicSyncEngine — beat-driven light shows (design §7, §8).
+
+Runs beside :class:`SceneEngine` and :class:`EffectEngine` with the
+same hand-off rules: starting music sync stops any running scene and
+per-light effects, and starting a scene/effect (or a manual
+power/colour change) stops music sync. The bridge enforces both
+directions in its routes; this engine only owns its own loop.
+
+Patterns (all driven by the beat clock + volume envelope):
+
+* ``pulse``   — brightness follows the volume envelope, per-light
+  phase offsets so it breathes instead of blinking.
+* ``chase``   — each beat advances one step around the room/zone
+  order; colour steps through the palette per beat.
+* ``strobe``  — beat-triggered full-brightness flash. Opt-in per
+  preset, default cap 4 Hz, hard cap 8 Hz enforced in the engine,
+  auto-disabled the moment beat lock is lost (design §8).
+* ``flashes`` — strong onsets only: sparse accent bursts, distinct
+  from strobe.
+* ``buildup`` — intensity/speed ramp over N bars toward a drop
+  (flash + palette shift).
+
+Latency: Govee LAN commands cost ~10–30 ms per light, sent
+sequentially, so a 6-light frame costs ~60–180 ms. The engine
+measures its own send time (rolling average) and evaluates the beat
+phase ``latency`` ahead of wall time, so the light lands on the
+beat instead of after it. Frame rate is capped at ~15 fps and
+unchanged frames are not re-sent.
+
+When there is no beat lock (paused, buffering, unknown track) the
+engine falls back to a slow ambient fade through the palette — the
+lights never freeze or go dark, and strobe/flashes stay off.
+"""
+
+import math
+import threading
+import time
+
+# Design §8 — strobe safety. Defaults, not suggestions.
+STROBE_DEFAULT_CAP_HZ = 4.0
+STROBE_HARD_CAP_HZ = 8.0
+
+PATTERNS = ("pulse", "chase", "strobe", "flashes", "buildup")
+
+# Frame budget: ~15 fps max, and never send a frame identical to the
+# previous one (avoids UDP spam on a quiet fallback).
+_MAX_FPS = 15.0
+
+
+def _lerp(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+class MusicSyncEngine:
+    def __init__(self, send_fn, beat_clock, track_provider=None):
+        """send_fn(device_id, r, g, b); beat_clock is a BeatClock.
+
+        track_provider, when given, is a callable returning the
+        current track dict (or None) — the engine refreshes the beat
+        clock from it so track changes and elapsed time stay in sync
+        without the bridge polling.
+        """
+        self._send = send_fn
+        self._clock = beat_clock
+        self._track_provider = track_provider
+        self._lock = threading.Lock()
+        self._running = False
+        self._thread = None
+        self._pattern = "pulse"
+        self._params = {}
+        self._palette = [(255, 255, 255)]
+        self._devices = []
+        self._preset_id = None
+        self._scene_id = None
+        self._latency = 0.12        # seconds per frame, rolling average
+        self._last_frame = {}       # device_id -> (r, g, b)
+        self._last_track_id = None
+        self._last_progress_sync = 0.0
+        self._buildup_start_beat = None
+        self._buildup_palette_idx = 0
+
+    # ------------------------------------------------------------------
+    # lifecycle
+    # ------------------------------------------------------------------
+
+    def start(self, pattern, params, device_ids, palette,
+              preset_id=None, scene_id=None):
+        if pattern not in PATTERNS:
+            raise ValueError("unknown pattern: %s" % pattern)
+        self.stop()
+        with self._lock:
+            self._pattern = pattern
+            self._params = dict(params or {})
+            self._palette = [tuple(c) for c in palette] or [(255, 255, 255)]
+            self._devices = list(device_ids)
+            self._preset_id = preset_id
+            self._scene_id = scene_id
+            self._running = True
+            self._last_frame = {}
+            self._last_track_id = None
+            self._last_progress_sync = 0.0
+            self._buildup_start_beat = None
+            self._buildup_palette_idx = 0
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+
+    def stop(self):
+        with self._lock:
+            self._running = False
+            self._devices = []
+        t = self._thread
+        if t and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout=2)
+
+    def status(self):
+        with self._lock:
+            clock = self._clock.status()
+            return {
+                "running": self._running,
+                "pattern": self._pattern if self._running else None,
+                "preset_id": self._preset_id,
+                "scene_id": self._scene_id,
+                "devices": list(self._devices),
+                "beat_locked": clock["locked"],
+                "beat_source": clock["source"],
+                "bpm": clock["bpm"],
+                "strobe_enabled": self._strobe_allowed(),
+                "effective_flash_hz": self._effective_flash_hz(),
+                "latency_ms": round(self._latency * 1000),
+            }
+
+    # ------------------------------------------------------------------
+    # strobe safety (design §8)
+    # ------------------------------------------------------------------
+
+    def _strobe_cap_hz(self):
+        """Configured cap, clamped to the hard cap. Never above 8 Hz."""
+        try:
+            cap = float(self._params.get("strobe_cap_hz",
+                                         STROBE_DEFAULT_CAP_HZ))
+        except (TypeError, ValueError):
+            cap = STROBE_DEFAULT_CAP_HZ
+        return max(0.5, min(STROBE_HARD_CAP_HZ, cap))
+
+    def _strobe_allowed(self):
+        """Strobe fires only when opted in AND the beat is locked."""
+        return bool(self._params.get("strobe")) and self._clock.is_locked()
+
+    def _effective_flash_hz(self):
+        """Flash rate after sub-division: flashes per second at most the
+        cap, however fast the track is (a 140 BPM track does not mean
+        140 flashes a minute — the engine flashes on every Nth beat)."""
+        if not self._strobe_allowed():
+            return 0.0
+        bpm = self._clock.bpm
+        if not bpm:
+            return 0.0
+        bps = bpm / 60.0
+        cap = self._strobe_cap_hz()
+        if bps <= cap:
+            return round(bps, 2)
+        n = math.ceil(bps / cap)
+        return round(bps / n, 2)
+
+    def _strobe_subdivision(self):
+        """Flash on every Nth beat so the flash rate stays under the cap."""
+        bpm = self._clock.bpm
+        if not bpm:
+            return 1
+        bps = bpm / 60.0
+        cap = self._strobe_cap_hz()
+        if bps <= cap:
+            return 1
+        return max(1, math.ceil(bps / cap))
+
+    # ------------------------------------------------------------------
+    # main loop
+    # ------------------------------------------------------------------
+
+    def _send_timed(self, dev, r, g, b):
+        """Send one colour, timing it for the latency estimate."""
+        t0 = time.time()
+        try:
+            self._send(dev, r, g, b)
+        except Exception:
+            pass
+        dt = time.time() - t0
+        # Rolling average of per-light send time; the frame cost is
+        # roughly this times the device count (updated by the caller).
+        self._latency = 0.8 * self._latency + 0.2 * dt
+
+    def _run(self):
+        min_dt = 1.0 / _MAX_FPS
+        while True:
+            with self._lock:
+                if not self._running:
+                    return
+                devices = list(self._devices)
+                pattern = self._pattern
+                params = dict(self._params)
+                palette = list(self._palette)
+            if not devices:
+                break
+            t0 = time.time()
+            self._refresh_track()
+            # Evaluate the beat slightly ahead so the light lands on it.
+            ahead = min(0.35, self._latency * max(1, len(devices)))
+            frame = self._frame(pattern, palette, params, devices,
+                                t0 + ahead)
+            for dev, (r, g, b) in frame.items():
+                if self._last_frame.get(dev) != (r, g, b):
+                    self._send_timed(dev, r, g, b)
+                    self._last_frame[dev] = (r, g, b)
+            dt = time.time() - t0
+            if dt < min_dt:
+                time.sleep(min_dt - dt)
+
+    def _refresh_track(self):
+        """Keep the beat clock fed from the track provider (≤ every 5 s,
+        or immediately on a track change)."""
+        if not self._track_provider:
+            return
+        try:
+            track = self._track_provider()
+        except Exception:
+            return
+        if not track:
+            self._clock.clear()
+            self._last_track_id = None
+            return
+        now = time.time()
+        tid = track.get("track_id") or track.get("uri")
+        if tid != self._last_track_id:
+            self._last_track_id = tid
+            self._clock.set_track(track,
+                                  bpm_override=self._params.get("bpm_override"))
+            self._last_progress_sync = now
+            self._buildup_start_beat = None
+        elif now - self._last_progress_sync >= 5.0:
+            self._clock.update_progress(track.get("progress_ms"),
+                                        track.get("is_playing"))
+            self._last_progress_sync = now
+
+    # ------------------------------------------------------------------
+    # frames
+    # ------------------------------------------------------------------
+
+    def _resolve_pattern(self, pattern, params, beat_idx):
+        """Sequences (design §9): a preset may chain patterns as an
+        ordered list of {pattern, bars}; the engine steps through them
+        by bar count (4 beats per bar)."""
+        seq = params.get("sequence")
+        if not seq or beat_idx is None:
+            return pattern
+        beats_per_step = []
+        for step in seq:
+            if step.get("pattern") in PATTERNS:
+                beats_per_step.append(int(step.get("bars", 4)) * 4)
+        if not beats_per_step:
+            return pattern
+        total = sum(beats_per_step)
+        pos = beat_idx % total
+        for step, span in zip(seq, beats_per_step):
+            if pos < span:
+                return step["pattern"]
+            pos -= span
+        return pattern
+
+    def _frame(self, pattern, palette, params, devices, when):
+        clock = self._clock
+        locked = clock.is_locked()
+        phase, beat_idx = clock.phase_at(when)
+        if phase is None:
+            phase, beat_idx = 0.0, 0
+        pattern = self._resolve_pattern(pattern, params, beat_idx)
+        intensity = float(params.get("intensity", 0.8))
+        speed = float(params.get("speed", 1.0))
+        brightness = max(0.1, min(1.0, float(params.get("brightness", 1.0))))
+
+        if not locked:
+            # No beat lock: slow ambient fade. Never dark, never strobe.
+            return self._ambient_frame(palette, devices, when, brightness)
+
+        if pattern == "pulse":
+            return self._pulse_frame(palette, devices, when, intensity,
+                                     brightness)
+        if pattern == "chase":
+            return self._chase_frame(palette, devices, beat_idx, phase,
+                                     intensity, brightness)
+        if pattern == "strobe":
+            return self._strobe_frame(palette, devices, beat_idx, phase,
+                                      intensity, brightness)
+        if pattern == "flashes":
+            return self._flashes_frame(palette, devices, beat_idx, phase,
+                                       when, intensity, brightness)
+        if pattern == "buildup":
+            return self._buildup_frame(palette, devices, beat_idx, phase,
+                                       params, intensity, brightness, speed)
+        return self._ambient_frame(palette, devices, when, brightness)
+
+    def _ambient_frame(self, palette, devices, when, brightness):
+        """Fallback: slow crossfade, lights held at a visible level."""
+        n = len(palette)
+        pos = (when * 0.08) % n
+        i0 = int(pos) % n
+        frac = pos - int(pos)
+        frac = frac * frac * (3 - 2 * frac)
+        col = _lerp(palette[i0], palette[(i0 + 1) % n], frac)
+        out = {}
+        for i, dev in enumerate(devices):
+            dim = 0.55 + 0.15 * math.sin(when * 0.5 + i)
+            out[dev] = tuple(int(c * brightness * dim) for c in col)
+        return out
+
+    def _pulse_frame(self, palette, devices, when, intensity, brightness):
+        env = self._clock.energy_at(when)  # 0..1 volume envelope
+        out = {}
+        for i, dev in enumerate(devices):
+            col = palette[i % len(palette)]
+            # Per-light phase offsets so it breathes, not blinks.
+            ph = (env + 0.25 * math.sin(when * 0.7 + i * 1.3)) / 1.25
+            level = (0.45 + 0.55 * max(0.0, min(1.0, ph))) * intensity
+            out[dev] = tuple(int(c * brightness * level) for c in col)
+        return out
+
+    def _chase_frame(self, palette, devices, beat_idx, phase,
+                     intensity, brightness):
+        n = len(devices)
+        active = beat_idx % n if n else 0
+        col = palette[beat_idx % len(palette)]
+        out = {}
+        for i, dev in enumerate(devices):
+            if i == active:
+                level = brightness * (0.65 + 0.35 * (1.0 - phase)) * intensity
+                out[dev] = tuple(int(c * max(0.15, level)) for c in col)
+            else:
+                out[dev] = tuple(int(c * brightness * 0.10) for c in col)
+        return out
+
+    def _strobe_frame(self, palette, devices, beat_idx, phase,
+                      intensity, brightness):
+        if not self._strobe_allowed():
+            # Strobe not opted in, or beat lock lost: fall back to pulse.
+            return self._pulse_frame(palette, devices, time.time(),
+                                     intensity, brightness)
+        n = self._strobe_subdivision()
+        flash = (beat_idx % n == 0) and phase < 0.18
+        col = palette[beat_idx % len(palette)]
+        out = {}
+        for dev in devices:
+            if flash:
+                # Full flash: white-hot version of the palette colour.
+                out[dev] = tuple(
+                    int(min(255, c + (255 - c) * 0.7) * brightness * intensity)
+                    for c in col)
+            else:
+                out[dev] = tuple(int(c * brightness * 0.08) for c in col)
+        return out
+
+    def _flashes_frame(self, palette, devices, beat_idx, phase, when,
+                       intensity, brightness):
+        accent = self._clock.is_accent_beat(when)
+        base = self._pulse_frame(palette, devices, when,
+                                 intensity * 0.7, brightness)
+        if not accent or phase > 0.25:
+            return base
+        col = palette[(beat_idx + 1) % len(palette)]
+        out = {}
+        for dev in devices:
+            out[dev] = tuple(
+                int(min(255, c + (255 - c) * 0.8) * brightness * intensity)
+                for c in col)
+        return out
+
+    def _buildup_frame(self, palette, devices, beat_idx, phase, params,
+                       intensity, brightness, speed):
+        bars = max(1, int(params.get("buildup_bars", 4)))
+        window = bars * 4  # beats per buildup (4/4)
+        if self._buildup_start_beat is None:
+            self._buildup_start_beat = beat_idx
+        rel = beat_idx - self._buildup_start_beat
+        if rel >= window:
+            # Drop: flash + palette shift, then start a new buildup.
+            self._buildup_start_beat = beat_idx
+            self._buildup_palette_idx = (self._buildup_palette_idx + 1) % len(palette)
+            rel = 0
+            col = palette[self._buildup_palette_idx]
+            return {dev: tuple(int(min(255, c * 1.2) * brightness)
+                               for c in col) for dev in devices}
+        progress = rel / window
+        ramp = 0.3 + 0.7 * progress
+        col = palette[(self._buildup_palette_idx + rel // 4) % len(palette)]
+        out = {}
+        for i, dev in enumerate(devices):
+            # Speed rises with the ramp: chase steps quicken.
+            step = (beat_idx + i) % len(devices)
+            level = brightness * ramp * intensity * (0.7 + 0.3 * (1.0 - phase))
+            if i == step % len(devices):
+                out[dev] = tuple(int(c * max(0.2, level)) for c in col)
+            else:
+                out[dev] = tuple(int(c * brightness * ramp * 0.25) for c in col)
+        return out

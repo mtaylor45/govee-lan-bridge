@@ -1,0 +1,59 @@
+# Govee LAN Bridge + Music Assistant — containerised stack (design §3).
+#
+# Host networking is REQUIRED, not optional, for both services:
+# - Govee discovery uses UDP multicast (239.255.255.250:4001) and
+#   control uses UDP to port 4003. A bridged container network cannot
+#   receive the multicast replies, so discovery would find zero lights.
+# - Music Assistant discovers players over mDNS/uPnP on the same
+#   Layer 2 network. Host mode also keeps ports trivial: the bridge
+#   is on :8055 and Music Assistant on :8095 of the host.
+#
+# Deploy on a Linux host on the same subnet/VLAN as the lights
+# (Ubuntu Server VM on Proxmox, or a Raspberry Pi). Docker Desktop
+# on Windows/macOS does NOT support host networking, so this stack
+# cannot run there — the Windows .exe remains the fallback for the
+# bridge alone.
+#
+# Rooms, zones, presets, Spotify tokens and the analysis cache live
+# in ./data (mounted volume) so a container rebuild never wipes them.
+
+services:
+  music-assistant:
+    image: ghcr.io/music-assistant/server:2.10.12
+    container_name: music-assistant
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./ma-data:/data
+      # Local music library (read-only). Adjust to where yours lives:
+      - /mnt/user/music:/music:ro
+    environment:
+      - TZ=America/New_York
+
+  govee-lan-bridge:
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./data:/app/data
+    environment:
+      # Music Assistant (required for music sync + presets):
+      # MA_URL is the websocket endpoint; MA_TOKEN is a long-lived
+      # token from Music Assistant Settings -> Security.
+      - MA_URL=ws://127.0.0.1:8095/ws
+      # MA_TOKEN=your-long-lived-token
+      # Plex (backup source, only used if you add Plex as a provider
+      # in Music Assistant or play Plexamp directly):
+      # PLEX_URL=http://<plex-host>:32400
+      # PLEX_TOKEN=your-plex-token
+      # Spotify direct sync (legacy fallback — Music Assistant now
+      # handles Spotify auth itself, so this is optional):
+      # SPOTIFY_CLIENT_ID: "your-client-id"
+      # SPOTIFY_CLIENT_SECRET: "your-client-secret"
+      # The redirect URI must match what you registered in the Spotify
+      # developer dashboard, and must be the address you open the bridge
+      # at (the callback has to reach this container). Default:
+      # http://localhost:8055/api/spotify/callback
+      # SPOTIFY_REDIRECT_URI: "http://192.168.1.100:8055/api/spotify/callback"
+    depends_on:
+      - music-assistant

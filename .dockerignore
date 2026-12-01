@@ -1,0 +1,6 @@
+data/
+__pycache__/
+pwa-draft/
+screenshots/
+*.md
+.git
