@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup — Govee LAN Bridge docs</title>
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6;max-width:780px;margin:0 auto;padding:24px 20px 64px;color:#1c1c1c;background:#fff}
+h1{font-size:1.7em;line-height:1.25}
+h2{border-bottom:1px solid #ccc;padding-bottom:4px;margin-top:1.8em}
+h3{margin-top:1.4em}
+a{color:#0b5fff}
+code{background:#f0f0f0;padding:1px 5px;border-radius:3px;font-size:.92em}
+pre{background:#f0f0f0;padding:12px;border-radius:6px;overflow-x:auto}
+pre code{background:none;padding:0}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #ccc;padding:6px 10px;text-align:left;vertical-align:top}
+nav{background:#f5f5f5;border:1px solid #ddd;border-radius:6px;padding:10px 16px;margin:1em 0}
+nav a{margin-right:14px}
+.note{background:#eef6ff;border-left:4px solid #0b5fff;padding:10px 14px;margin:1em 0}
+.warn{background:#fff4e0;border-left:4px solid #c77f00;padding:10px 14px;margin:1em 0}
+footer{margin-top:3em;border-top:1px solid #ccc;padding-top:10px;color:#666;font-size:.9em}
+@media (prefers-color-scheme: dark){
+  body{color:#e8e8e8;background:#121212}
+  a{color:#8ab4f8}
+  code,pre{background:#262626}
+  nav{background:#1e1e1e;border-color:#333}
+  h2{border-color:#444}
+  td,th{border-color:#444}
+  .note{background:#12233d;border-left-color:#8ab4f8}
+  .warn{background:#2e230a;border-left-color:#e0a030}
+  footer{border-color:#444;color:#999}
+}
+</style>
+</head>
+<body>
+<nav><strong>Govee LAN Bridge docs:</strong>
+<a href="index.html">Home</a>
+<a href="setup.html">Setup</a>
+<a href="first-show.html">First show</a>
+<a href="troubleshooting.html">Troubleshooting</a></nav>
+
+<h1>Setup</h1>
+<p>Full setup guide: prerequisites, Docker Compose, first run, adding
+lights, connecting Music Assistant and Plexamp, and the optional
+extras. If you just want a show tonight, read
+<a href="first-show.html">First show in an evening</a> after this
+page — it assumes the stack below is already running.</p>
+
+<h2>Prerequisites</h2>
+<ul>
+<li><strong>A Linux host with Docker and Docker Compose</strong> on
+the same subnet / VLAN as the lights — an Ubuntu Server VM, or a
+Raspberry Pi. Host networking is <em>required</em>, not optional:
+Govee discovery uses UDP multicast (<code>239.255.255.250:4001</code>)
+and control uses UDP port <code>4003</code>, and Music Assistant
+discovers players over mDNS/uPnP. A bridged container network hides
+both. If you have no Linux host yet, install Ubuntu Server on a spare
+machine or VM and then install Docker from
+<a href="https://docs.docker.com/engine/install/">docs.docker.com/engine/install</a>
+— the bridge itself needs nothing else on the host.</li>
+<li><strong>Govee lights with LAN Control enabled</strong>, one by
+one, in the Govee Home app: device → settings gear → LAN Control →
+on. Discovery finds nothing until this is on for each light.</li>
+<li><strong>A music source</strong> for music sync: a Spotify account
+(connected inside Music Assistant, not in the bridge) and/or local
+music files, and/or Plex. Music sync is optional — scenes, rooms and
+zones all work without it.</li>
+<li><strong>git</strong> on the host, to clone the repo.</li>
+</ul>
+
+<div class="warn"><strong>Not macOS or Windows.</strong> Docker
+Desktop on macOS and Windows does not support host networking, so
+this stack cannot run there. A Linux host is required. The host also
+needs an interface on the same subnet / broadcast domain as the
+lights, or multicast discovery finds nothing — see
+<a href="troubleshooting.html">Troubleshooting</a>.</div>
+
+<h2>1. Clone the repo</h2>
+<pre><code>git clone https://github.com/mtaylor45/govee-lan-bridge.git
+cd govee-lan-bridge</code></pre>
+
+<h2>2. Start the stack once</h2>
+<pre><code>docker compose up --build -d</code></pre>
+<p>This starts Music Assistant (<code>:8095</code>) and the bridge
+(<code>:8055</code>), both host-networked. The first start is
+deliberately before any token exists: you need Music Assistant's UI
+to create the token the bridge will use.</p>
+<p>Find your host's IP address (on the host:
+<code>hostname -I</code>, or check your router), then open the bridge
+at <code>http://&lt;host&gt;:8055/</code> from any browser or phone on
+the same network. Rooms, zones, presets, Spotify tokens and the
+audio-analysis cache live in <code>./data</code> (a mounted volume),
+so rebuilds never wipe them. Music Assistant's own data lives in
+<code>./ma-data</code>.</p>
+
+<h2>3. Create the Music Assistant token</h2>
+<ol>
+<li>Open Music Assistant at <code>http://&lt;host&gt;:8095</code>.</li>
+<li>Add providers: <strong>Spotify</strong> (OAuth, done inside Music
+Assistant — no Spotify developer app, redirect URI or client secret
+is needed on the bridge), <strong>Filesystem</strong> (point it at
+<code>/music</code>, the read-only mount from the compose file),
+<strong>Plex</strong> if you use it.</li>
+<li>Create a long-lived token in Settings → Security.</li>
+<li>In <code>docker-compose.yml</code>, uncomment the
+<code>MA_TOKEN</code> line under the <code>govee-lan-bridge</code>
+service and paste the token in. Never commit a real token value.</li>
+<li>Restart the bridge so it picks the token up:
+<pre><code>docker compose restart govee-lan-bridge</code></pre></li>
+</ol>
+<p>Without the token, music sync and presets are unavailable and the
+bridge reports Music Assistant as not configured
+(<code>GET /api/music/status</code> shows the connection state and
+the reason).</p>
+
+<h2>4. Point the music library at your files</h2>
+<p>In <code>docker-compose.yml</code>, the <code>/music</code> volume
+is an example: <code>/mnt/user/music:/music:ro</code>. Change the
+left-hand path to where your library actually lives. It is mounted
+read-only; the bridge never writes to your library. After changing
+the compose file, restart the stack:
+<code>docker compose up -d</code> (rebuild with
+<code>--build</code> only when the bridge code changed).</p>
+
+<h2>5. Add lights</h2>
+<ol>
+<li>In the Govee Home app, enable <strong>LAN Control</strong> on
+each light (device → settings gear → LAN Control → on).</li>
+<li>In the bridge UI, Lights → <strong>Rescan</strong> (or
+<code>POST /api/devices/rescan</code>). Discovery is a multicast
+scan; found lights appear as cards.</li>
+<li>If the host cannot share the lights' subnet, discovery will
+find nothing — add lights manually by IP instead (Lights → Manual
+IP, or <code>POST /api/devices/add</code> with
+<code>{"ip": "192.168.x.x", "name": "Porch"}</code>). Control still
+works; only discovery is lost.</li>
+</ol>
+<p>Then group lights: <strong>Add a room</strong> / <strong>Add a
+zone</strong> in the UI (or <code>POST /api/rooms</code>,
+<code>POST /api/zones</code>). A light can belong to any combination
+of rooms and zones — overlap is allowed and nothing is excluded.
+Deleting a room or zone never deletes lights. Or place lights on the
+2D layout (Layout tab): dragging a light into a zone region joins
+that zone.</p>
+
+<h2>6. Scan the library for beat analysis (local files)</h2>
+<p>Local files get the full treatment: each file is analysed once
+for tempo, beat grid and energy curve, and cached in
+<code>data/analysis/</code>. Trigger a scan with:</p>
+<pre><code>curl -X POST http://&lt;host&gt;:8055/api/music/scan \
+  -H 'Content-Type: application/json' -d '{"root": "/music"}'</code></pre>
+<p>Check progress with <code>GET /api/music/scan</code>; a single
+file can be analysed with
+<code>POST /api/music/analyze {"path": "/music/…/song.flac"}</code>.
+Streams (Spotify, Plexamp) cannot be pre-analysed — they use a BPM
+fallback, or the live audio tap below.</p>
+
+<h2>7. Optional: Plexamp direct following</h2>
+<p>Plex works two ways. Preferred: add Plex as a provider inside
+Music Assistant (step 3) — it then behaves like any other source.
+Fallback: Plexamp playing directly, which the bridge follows via
+Plex sessions. That path is <strong>off by default</strong>. Enable
+it with a config file <code>data/plexamp.json</code>:</p>
+<pre><code>{"server_url": "http://&lt;plex-host&gt;:32400",
+ "token": "&lt;plex token&gt;",
+ "player_name": "Plexamp",
+ "enabled": true}</code></pre>
+<p>Or set the <code>PLEX_URL</code> / <code>PLEX_TOKEN</code>
+environment variables in <code>docker-compose.yml</code>
+(environment wins over the file), or
+<code>POST /api/plexamp/config</code>. Check it with
+<code>GET /api/plexamp/status</code> — the token is never echoed
+back. Start Plexamp and the lights follow within a couple of
+seconds; stop and they settle.</p>
+
+<h2>8. Optional: live audio tap (true beat lock for streams)</h2>
+<p>For Spotify / Plexamp streams, true live beat detection needs
+audio flowing through a capturable output on the analysis host — a
+player such as <code>snapclient</code> with a PCM pipe backend, or
+any player that can write raw 16-bit PCM to a pipe or TCP socket.
+Point the bridge at it with <code>data/live_tap.json</code>:</p>
+<pre><code>{"type": "pipe", "path": "/tmp/snapcast.pcm",
+ "sample_rate": 48000, "channels": 1}</code></pre>
+<p>or <code>{"type": "tcp", "host": "127.0.0.1", "port": 5000, …}</code>.
+The tap runs onset detection in real time (aubio when installed,
+otherwise a small stdlib energy detector) and the beat clock locks
+to the measured onsets (source <code>live_tap</code>, latency
+reported in <code>GET /api/music/status</code>); when the tap goes
+quiet it falls back to the BPM clock. No config file means no tap
+and unchanged behaviour. A room microphone is never a tap source.
+See <code>audio/live_tap.py</code> in the repo for the full host
+setup.</p>
+
+<h2>9. Optional: scheduler location</h2>
+<p>Sunset triggers are computed locally from the latitude, longitude
+and timezone in the schedule config, stored in
+<code>data/schedule.json</code> under <code>"config"</code>. The
+defaults are Purcellville, VA
+(<code>39.13235, -77.70795, America/New_York</code>). If your house
+is elsewhere, edit those three values in
+<code>data/schedule.json</code> and restart the bridge. If the
+container image lacks tzdata, the scheduler falls back to the
+container's local zone, then UTC — so check
+<code>GET /api/schedule/next</code> and confirm the times look
+right for your timezone.</p>
+
+<h2>10. Verify it all</h2>
+<ul>
+<li><code>GET /api/status</code> — bridge + engine status, including
+<code>devices</code>, <code>ma</code>, <code>music_sync</code>,
+<code>schedule</code>, <code>show_state</code> and
+<code>version</code>.</li>
+<li><code>GET /api/music/status</code> — Music Assistant connection,
+now-playing, beat clock.</li>
+<li><code>docker compose logs govee-lan-bridge</code> (add
+<code>-f</code> to follow) — the bridge log; the cause of any
+failure is usually findable here in under a minute.</li>
+<li>Start a scene from the UI (for example Classic Christmas) and
+confirm the lights follow.</li>
+</ul>
+
+<h2>Configuration reference</h2>
+<p>All configuration is environment variables on the bridge service
+in <code>docker-compose.yml</code>. Never commit real values.</p>
+<table>
+<tr><th>Variable</th><th>Required</th><th>What it is</th></tr>
+<tr><td><code>MA_URL</code></td><td>For music sync</td><td>Music Assistant websocket, default <code>ws://127.0.0.1:8095/ws</code></td></tr>
+<tr><td><code>MA_TOKEN</code></td><td>For music sync</td><td>Long-lived token from Music Assistant → Settings → Security</td></tr>
+<tr><td><code>PLEX_URL</code></td><td>Optional</td><td>Plex server, e.g. <code>http://&lt;plex-host&gt;:32400</code> (backup source)</td></tr>
+<tr><td><code>PLEX_TOKEN</code></td><td>Optional</td><td>Plex token (backup source)</td></tr>
+<tr><td><code>SPOTIFY_CLIENT_ID</code> / <code>SPOTIFY_CLIENT_SECRET</code></td><td>Optional, legacy</td><td>Direct Spotify sync fallback; Music Assistant handles Spotify auth itself, so these are not needed for music sync</td></tr>
+<tr><td><code>SPOTIFY_REDIRECT_URI</code></td><td>Optional, legacy</td><td>Must match the redirect URI registered in the Spotify developer dashboard; default <code>http://localhost:8055/api/spotify/callback</code></td></tr>
+<tr><td><code>TZ</code></td><td>Optional</td><td>Timezone for Music Assistant, e.g. <code>America/New_York</code></td></tr>
+</table>
+
+<h2>Upgrading</h2>
+<pre><code>git pull
+docker compose up --build -d</code></pre>
+<p>Your setup survives: rooms, zones, presets, sequences, shows,
+layout and tokens live in <code>./data</code>, which is a mounted
+volume, not part of the image. The Docker build itself is covered by
+the deployment docs above (steps 1–2). If the UI looks stale after
+an upgrade, hard-refresh the page — the service worker caches the
+app shell and picks the new version up on the next load.</p>
+
+<h2>Home-screen app (PWA)</h2>
+<p>On an iPhone, open the bridge URL in Safari → Share → Add to Home
+Screen. It launches fullscreen with the Govee Hue icon and name, and
+the bridge keeps running scenes regardless of the phone. The service
+worker only registers over HTTPS (a secure context): over plain
+<code>http://&lt;host&gt;:8055</code> the home-screen icon and
+fullscreen launch work fine, but offline caching does not — for that,
+put Tailscale HTTPS (<code>tailscale serve</code>) in front of the
+bridge.</p>
+
+<footer>Govee LAN Bridge v1.0.0 · <a href="index.html">Home</a> ·
+<a href="first-show.html">First show</a> ·
+<a href="troubleshooting.html">Troubleshooting</a></footer>
+</body>
+</html>

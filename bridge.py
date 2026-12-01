@@ -66,6 +66,11 @@ from layout import LayoutStore, zones_with_regions
 from preview import Previewer
 from custom_scenes import (CustomScenesStore, as_scene,
                            public as custom_scene_public)
+from version import VERSION
+# Sprint 5 (sequence sharing): import a sequence from a URL. Pure
+# module — a missing one must fail loudly at startup, never
+# silently degrade.
+from sequence_sharing import import_sequence_from_url
 
 
 # Paths are plain source-tree paths: the app runs from source inside
@@ -73,6 +78,7 @@ from custom_scenes import (CustomScenesStore, as_scene,
 # directly for development.
 APP_HOME = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(APP_HOME, "static")
+DOCS_DIR = os.path.join(APP_HOME, "docs", "site")
 
 # ----------------------------------------------------------------------------
 # Govee LAN protocol
@@ -84,13 +90,23 @@ DEVICE_PORT = 4003
 SCAN_MSG = {"msg": {"cmd": "scan", "data": {"account_topic": "reserve"}}}
 
 
-def udp_send(ip, payload, timeout=1.0):
-    """Send a JSON command to a device over UDP and return any reply."""
+def udp_send(ip, payload, timeout=1.0, wait_reply=True):
+    """Send a JSON command to a device over UDP and return any reply.
+
+    ``wait_reply=False`` is fire-and-forget: the datagram is sent
+    and the call returns immediately without waiting for a reply.
+    Use it on the emergency-stop path, where waiting out a reply
+    timeout per light would blow the stop's time budget when a
+    device is unreachable. Every other caller keeps the default
+    and waits for its reply exactly as before.
+    """
     data = json.dumps(payload).encode("utf-8")
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(timeout)
     try:
         sock.sendto(data, (ip, DEVICE_PORT))
+        if not wait_reply:
+            return None
         try:
             resp, _ = sock.recvfrom(4096)
             return json.loads(resp.decode("utf-8", errors="ignore"))
@@ -523,6 +539,7 @@ class EffectEngine:
         self._send = send_fn          # send_fn(device_id, r, g, b)
         self._lock = threading.Lock()
         self._running = {}            # device_id -> {"effect": name, "stop": Event}
+        self._last_frame = {}         # device_id -> (r, g, b) last sent
 
     def start(self, device_id, effect):
         self.stop(device_id)
@@ -535,6 +552,7 @@ class EffectEngine:
     def stop(self, device_id):
         with self._lock:
             entry = self._running.pop(device_id, None)
+            self._last_frame.pop(device_id, None)
         if entry:
             entry["stop"].set()
 
@@ -549,10 +567,18 @@ class EffectEngine:
         with self._lock:
             return {d: e["effect"] for d, e in self._running.items()}
 
+    @property
+    def last_frame(self):
+        """Copy of the last frame sent ({device_id: (r, g, b)})."""
+        with self._lock:
+            return dict(self._last_frame)
+
     def _run(self, device_id, effect, stop_evt):
         st = {}
         while not stop_evt.is_set():
             color = _effect_frame(effect, st)
+            with self._lock:
+                self._last_frame[device_id] = color
             try:
                 self._send(device_id, *color)
             except Exception:
@@ -596,6 +622,20 @@ def index():
 @app.route("/guest")
 def guest():
     return send_from_directory(STATIC_DIR, "guest.html")
+
+
+@app.route("/docs")
+@app.route("/docs/<path:page>")
+def docs(page="index.html"):
+    """Serve the static docs site (docs/site/) — no build step, no
+    dependency. Only .html files inside DOCS_DIR are served; anything
+    else (including traversal) is a 404. A missing file 404s via
+    send_from_directory, same as / and /guest."""
+    if not page:
+        page = "index.html"
+    if not page.endswith(".html") or "/" in page or ".." in page:
+        return jsonify({"error": "not found"}), 404
+    return send_from_directory(DOCS_DIR, page)
 
 
 
@@ -838,13 +878,15 @@ def api_scenes_delete(sid):
 
 def _emergency_static_frame(rgb):
     """Send one static colour to every known light (turn on first).
-    Direct UDP — no engine threads involved."""
+    Direct UDP — no engine threads involved. Fire-and-forget: the
+    stop must land within 1 s even when a light never replies, so
+    neither send waits for a reply."""
     with devices_lock:
         targets = list(devices.values())
     for d in targets:
         try:
-            udp_send(d["ip"], cmd_turn(1), timeout=0.5)
-            udp_send(d["ip"], cmd_color(*rgb), timeout=0.5)
+            udp_send(d["ip"], cmd_turn(1), timeout=0.5, wait_reply=False)
+            udp_send(d["ip"], cmd_color(*rgb), timeout=0.5, wait_reply=False)
         except Exception:
             pass
 
@@ -874,7 +916,7 @@ def api_status():
     with devices_lock:
         count = len(devices)
     layout = layout_store.get()
-    return jsonify({"devices": count, "scene": engine.status(),
+    return jsonify({"version": VERSION, "devices": count, "scene": engine.status(),
                     "effects": effects.status(),
                     "rooms": len(rooms), "zones": len(zones),
                     "sync": sync_status_public(),
@@ -891,22 +933,7 @@ def api_status():
                     "custom_scenes": len(custom_scenes_store.list()),
                     "preview": previewer.last or
                     {"devices": {}, "source": "idle", "frame_id": 0}})
-def api_status():
-    _sync_show_runner()
-    _sync_scheduler()
-    with devices_lock:
-        count = len(devices)
-    return jsonify({"devices": count, "scene": engine.status(),
-                    "effects": effects.status(),
-                    "rooms": len(rooms), "zones": len(zones),
-                    "sync": sync_status_public(),
-                    "music_sync": music_sync.status(),
-                    "ma": ma_client.status(),
-                    "presets": len(presets_store.list()),
-                    "sequences": sequence_engine.status(),
-                    "shows": show_runner.status(),
-                    "schedule": scheduler.status(),
-                    "show_state": show_state.status()})
+
 
 
 def _preview_frames():
@@ -915,10 +942,10 @@ def _preview_frames():
     Only a running engine counts — a stopped engine's last frame is
     stale (same rule as _current_frame). A show runs through the
     SequenceEngine, so the sequence frame is passed under both the
-    "sequence" and the "show" keys. Effects expose no last_frame
-    (EffectEngine has no frame to read), so the effects tier is {}
-    until one lands; the preview then falls through to idle while
-    an effect runs.
+    "sequence" and the "show" keys. Effects report their frame via
+    EffectEngine.last_frame (Sprint 5, §3), so the preview now
+    shows candle/fireplace colours instead of falling through to
+    idle while an effect runs.
     """
     frames = {"music_sync": {}, "sequence": {}, "show": {},
               "scene": {}, "effects": {}}
@@ -936,6 +963,11 @@ def _preview_frames():
     try:
         if engine.status().get("active"):
             frames["scene"] = _engine_last_frame(engine)
+    except Exception:
+        pass
+    try:
+        if effects.status():
+            frames["effects"] = _engine_last_frame(effects)
     except Exception:
         pass
     return frames
@@ -2721,6 +2753,22 @@ def api_sequences_export(sid):
 @app.route("/api/sequences/import", methods=["POST"])
 def api_sequences_import():
     seq, err = sequences_store.import_data(request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(seq), 201
+
+
+@app.route("/api/sequences/import-url", methods=["POST"])
+def api_sequences_import_url():
+    body = request.get_json(force=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "body must be an object"}), 400
+    url = body.get("url")
+    if not isinstance(url, str) or not url.strip():
+        return jsonify({"error": "url required"}), 400
+    seq, err = import_sequence_from_url(
+        url.strip(), sequences_store,
+        allow_strobe=bool(body.get("allow_strobe", False)))
     if err:
         return jsonify({"error": err}), 400
     return jsonify(seq), 201

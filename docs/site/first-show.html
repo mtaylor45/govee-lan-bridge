@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First show in an evening — Govee LAN Bridge docs</title>
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6;max-width:780px;margin:0 auto;padding:24px 20px 64px;color:#1c1c1c;background:#fff}
+h1{font-size:1.7em;line-height:1.25}
+h2{border-bottom:1px solid #ccc;padding-bottom:4px;margin-top:1.8em}
+h3{margin-top:1.4em}
+a{color:#0b5fff}
+code{background:#f0f0f0;padding:1px 5px;border-radius:3px;font-size:.92em}
+pre{background:#f0f0f0;padding:12px;border-radius:6px;overflow-x:auto}
+pre code{background:none;padding:0}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #ccc;padding:6px 10px;text-align:left;vertical-align:top}
+nav{background:#f5f5f5;border:1px solid #ddd;border-radius:6px;padding:10px 16px;margin:1em 0}
+nav a{margin-right:14px}
+.note{background:#eef6ff;border-left:4px solid #0b5fff;padding:10px 14px;margin:1em 0}
+.warn{background:#fff4e0;border-left:4px solid #c77f00;padding:10px 14px;margin:1em 0}
+footer{margin-top:3em;border-top:1px solid #ccc;padding-top:10px;color:#666;font-size:.9em}
+@media (prefers-color-scheme: dark){
+  body{color:#e8e8e8;background:#121212}
+  a{color:#8ab4f8}
+  code,pre{background:#262626}
+  nav{background:#1e1e1e;border-color:#333}
+  h2{border-color:#444}
+  td,th{border-color:#444}
+  .note{background:#12233d;border-left-color:#8ab4f8}
+  .warn{background:#2e230a;border-left-color:#e0a030}
+  footer{border-color:#444;color:#999}
+}
+</style>
+</head>
+<body>
+<nav><strong>Govee LAN Bridge docs:</strong>
+<a href="index.html">Home</a>
+<a href="setup.html">Setup</a>
+<a href="first-show.html">First show</a>
+<a href="troubleshooting.html">Troubleshooting</a></nav>
+
+<h1>First show in an evening</h1>
+<p>From zero to a working show in one evening — about two hours,
+most of it waiting on a music scan. This guide assumes the stack is
+already installed and the lights are found (see
+<a href="setup.html">Setup</a> if not). Work through the steps in
+order; each one ends with something you can see working before you
+move on.</p>
+
+<h2>Step 1 — A scene, right now (15 minutes)</h2>
+<p>Open the bridge at <code>http://&lt;host&gt;:8055/</code>. In the
+scene gallery, start <strong>Classic Christmas</strong> (or Haunted
+Mansion in October). The card highlights, the now-playing bar appears
+at the bottom with a speed slider, and the lights start moving.</p>
+<p>If nothing happens, stop here and read
+<a href="troubleshooting.html">Troubleshooting</a> — "No lights
+found" is almost always LAN Control not enabled on the light, or the
+host on a different subnet from the lights. Do not build on top of a
+scene that does not run.</p>
+<p>Try the speed slider (0.2–2.0×) while it plays, then stop the
+scene. You now know the whole loop: start, watch, stop.</p>
+
+<h2>Step 2 — One zone for the show (10 minutes)</h2>
+<p>Shows address zones, not individual lights, so make one zone for
+the display — for example <strong>Front Yard</strong>:</p>
+<ul>
+<li><strong>Add a zone</strong>, name it, and add the lights that
+face the street. (Or use the Layout tab: draw a region around the
+front yard and drag the lights into it — a light's zone follows
+where it is placed.)</li>
+<li>Select the zone and try group power and brightness, then start
+a scene on the zone only. The rest of the house stays dark — that
+is the point.</li>
+</ul>
+
+<h2>Step 3 — Music, with the beat locked (20 minutes)</h2>
+<p>Music sync needs Music Assistant connected (Setup steps 3–4) and
+something playing on one of its players.</p>
+<ol>
+<li>In Music Assistant (<code>http://&lt;host&gt;:8095</code>), start
+a playlist on the player your speakers use.</li>
+<li>Back in the bridge, open <code>GET /api/music/status</code> in
+the browser. Confirm Music Assistant is connected and a track is
+playing. (The UI's "Spotify Sync" section is the legacy direct-Spotify
+path, not Music Assistant — use the status endpoint for MA.)</li>
+<li>Start music sync on the zone. The simplest path for tonight is
+auto-choreography — the engine picks patterns from the track's
+energy curve, so any playlist becomes a show:
+<pre><code>curl -X POST http://&lt;host&gt;:8055/api/music-sync/auto \
+  -H 'Content-Type: application/json' -d '{"target": "all"}'</code></pre>
+Or, in the UI, use the Auto-choreography section's
+▶ Start auto-DJ button — same thing, no curl needed.</li>
+<li>Watch one full song. The lights should move on the beat. Check
+<code>GET /api/music-sync/status</code>: it reports beat lock and
+the flash rate. If the lights move but drift off the beat, you are
+on the BPM fallback (normal for Spotify streams) — local files that
+have been scanned lock tighter. A live audio tap gives streams true
+lock; that is a tomorrow job (Setup step 8), not a tonight job.</li>
+</ol>
+<div class="warn"><strong>Strobe tonight?</strong> Leave it off for
+the first show. Strobe is opt-in per preset, capped at 4 Hz by
+default, and auto-disables without beat lock — but a first show has
+enough new things in it without flashing lights. Pulse and chase
+look choreographed on their own.</div>
+
+<h2>Step 4 — Save it as a preset (10 minutes)</h2>
+<p>A preset ties the playlist to the show so one tap replays the
+whole thing: Presets → <strong>Add a preset</strong>, pick the
+playlist, the player, the scene and the pattern, add a tag (for
+example <code>christmas</code>), and save. Tap the preset card —
+the playlist starts on its player and the show starts with it.
+Favourite it (the star) so it sits at the top.</p>
+<p>If presets do nothing, Music Assistant is not connected — check
+<code>GET /api/music/status</code> first (Setup step 3).</p>
+
+<h2>Step 5 — Schedule it (15 minutes)</h2>
+<p>So the show runs itself while you watch from the driveway. A
+schedule entry points at a <strong>show</strong>, and a show is an
+ordered playlist of sequences — so build the two small pieces
+first:</p>
+<ol>
+<li><strong>One sequence.</strong> In the Sequences tab, create a
+sequence for tonight: one track for the Front Yard zone, a few steps
+(for example 8 bars of pulse, 8 bars of chase, 8 bars of rainbow).
+It does not need to be elaborate — it needs to exist, because a
+show needs at least one sequence in it.</li>
+<li><strong>One show.</strong> In the Shows section, use the New
+show form (for example <code>Christmas evenings</code>), add the
+sequence as its first item, and turn looping on. A show can also
+carry songs from Music Assistant alongside the sequences.</li>
+<li>Show Control → <strong>Add a schedule entry</strong>. Name it
+(for example <code>December evenings</code>) and point it at the
+show you just made.</li>
+<li>Set the start to <strong>sunset, 30 minutes before</strong>
+(<code>{"type": "sunset", "offset_min": -30}</code> in the API) and
+the stop to a fixed time such as <code>23:00</code>.</li>
+<li>Set the days (every evening in December) and, if the family is
+away for part of it, the blackout dates.</li>
+<li>Save, then check <code>GET /api/schedule/next</code> — it shows
+the next start/stop, the entry name, and whether the scheduler is
+disarmed. If the next start is not tonight at sunset, the
+latitude/longitude/timezone in <code>data/schedule.json</code>
+probably does not match your house (Setup step 9).</li>
+</ol>
+<p>The house is always in one state — off / attract / show. Outside
+the scheduled window it settles to attract (a gentle slow fade) or
+off (a calm static scene), never dark mid-show and never lit at
+3 a.m.</p>
+
+<h2>Step 6 — Rehearse the emergency stop (5 minutes)</h2>
+<p>Before anyone else sees the show, press the big stop in Show
+Control (or
+<code>curl -X POST http://&lt;host&gt;:8055/api/emergency-stop</code>).
+Every engine halts and the lights land on a calm static warm-gold
+frame within a second. Note: the emergency stop <strong>disarms the
+scheduler</strong> until you re-arm it, so re-arm with
+<code>POST /api/schedule/enable</code> (or the enable button) and
+confirm <code>GET /api/schedule/next</code> shows the schedule armed
+again. If you skip this, the show will not start tonight.</p>
+
+<h2>Step 7 — Hand out the guest link (5 minutes)</h2>
+<p>Open <code>http://&lt;host&gt;:8055/guest</code> — it shows what
+is playing, the schedule and the show state, with no controls and no
+config. Share that link (or its QR code) with visitors. Anyone on
+the home network with the link can see the show; nobody can change
+anything.</p>
+
+<h2>Step 8 — Leave it running</h2>
+<p>That is the show. The engines run on the bridge, not in your
+browser — close the tab, put the phone down, and the schedule will
+start it at sunset. Check once from the end of the driveway:</p>
+<ul>
+<li>Show Control on your phone: now-playing, up-next, lights
+online, big start/stop — start/stop/schedule check is doable in
+under 10 seconds.</li>
+<li>If something looks wrong, the emergency stop is one tap, and
+<code>docker compose logs govee-lan-bridge</code> will say why.</li>
+</ul>
+
+<h2>Tomorrow: make it a real show</h2>
+<ul>
+<li><strong>Sequences.</strong> Grow tonight's sequence into a
+proper 32-bar one (one track per zone, steps with pattern +
+palette, zone offsets and mirroring) so the show repeats exactly
+instead of improvising. Chain sequences into a longer show that
+loops.</li>
+<li><strong>Layout + preview.</strong> Draw the house and yard in
+the Layout tab and watch the live preview (<code>GET /api/preview</code>)
+to design the next show on screen.</li>
+<li><strong>Live audio tap.</strong> If Spotify streams drifted off
+the beat tonight, set up the tap (Setup step 8) for true beat lock.</li>
+<li><strong>Custom scenes.</strong> Build a scene from your own
+palette in the Scenes tab's builder and save it — built-ins stay
+read-only, customs are editable.</li>
+</ul>
+
+<footer>Govee LAN Bridge v1.0.0 · <a href="index.html">Home</a> ·
+<a href="setup.html">Setup</a> ·
+<a href="troubleshooting.html">Troubleshooting</a></footer>
+</body>
+</html>

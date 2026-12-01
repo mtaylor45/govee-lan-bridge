@@ -1,6 +1,6 @@
 # Govee LAN Bridge — Sprint Plan: Professional Holiday Light Display Controller
 
-Date: 2026-12-01. Status: Sprints 2–4 done and pushed; Sprint 1 is Michael's; Sprint 5 remains.
+Date: 2026-12-01. Status: Sprints 2–5 done (Sprint 5 integrated, awaiting push); Sprint 1 is Michael's.
 Goal: develop the bridge from a working home controller into a
 professional-grade lighting display controller — a show that runs
 itself, looks choreographed rather than random, and never leaves the

@@ -1,0 +1,124 @@
+# Changelog
+
+All notable changes to the Govee LAN Bridge, newest first. Dates are
+when the work landed. The project is Docker-only; upgrade with
+`git pull` + `docker compose up --build -d` (see README).
+
+## 1.0.0 — 2026-12-01 (Sprint 5, "Scale & share" — release polish)
+
+First versioned release.
+
+- Added `version.py` (`VERSION = "1.0.0"`), surfaced in
+  `GET /api/status` (`"version"`) and in the web UI footer.
+- Added this changelog.
+- Added a static docs site under `docs/site/` (landing, setup,
+  first-show, and troubleshooting guides), readable by opening the
+  files directly and served by the bridge at `/docs` when the
+  Sprint 5 patch lands.
+- Service-worker cache bumped to v6 (`govee-hue-shell-v6`).
+- One-line upgrade path documented in the README:
+  `git pull` + `docker compose up --build -d`.
+
+## 2026-12-01 — Sprint 4, "See it before you hang it" (visualizer & interface)
+
+- 2D layout editor: house/yard outline, zone regions, drag-to-place
+  lights; a light's zone follows where it is placed
+  (`GET/PUT /api/layout`, `POST /api/layout/lights/<id>/place`).
+- Live preview (`GET /api/preview`): a read-only, frame-for-frame
+  colour snapshot of exactly what the bridge is sending to the
+  lights, with source and `frame_id`.
+- Visual scene builder (Scenes tab): build scenes from palettes and
+  patterns with a live canvas preview; custom scenes are full CRUD
+  (`POST /api/scenes`, `PUT/DELETE /api/scenes/<id>`), built-ins
+  stay read-only.
+- Show-night dashboard (top of Show Control): now-playing, up-next,
+  lights online, big start/stop on one phone-first screen.
+- Read-only guest view (`/guest`): what is playing, the schedule,
+  the show state, light dots — no controls, no config.
+- Accessibility pass: labels on every control, aria-labels, a
+  reduced-motion toggle, a strobe confirmation before a strobe
+  preset plays, keyboard navigation.
+- Known gap, unchanged: while a per-light candle/fireplace effect
+  runs, the preview reports `idle` — `EffectEngine` exposes no
+  `last_frame`.
+- 400 tests passing, verified live on port 8055.
+
+## 2026-12-01 — Sprint 3, "The show runs itself" (automation & scheduling)
+
+- Show scheduler (`/api/schedule`): calendar entries with fixed
+  times or sunset-relative triggers (sunset computed locally from
+  latitude/longitude, no external service), recurring weekday rules,
+  date ranges, per-day overrides, and blackout dates; next-run
+  view at `GET /api/schedule/next`; disarm / re-arm via
+  `POST /api/schedule/disable` and `POST /api/schedule/enable`.
+- Attract / show / off house states (`/api/show-state`): attract
+  is a gentle slow fade, off settles to a calm static scene — the
+  house is never dark at show time and never lit at 3 a.m.
+- Auto-choreography (`POST /api/music-sync/auto`): when no sequence
+  exists for a song, the engine picks patterns from the track's
+  analysed energy curve (verse → pulse, chorus → chase, drop →
+  flashes, strobe only when opted in); no-analysis fallback is
+  verse/chorus alternation on 8-bar blocks.
+- Live audio tap (design §5, Option B): a player on the analysis
+  host writes raw PCM to a pipe or TCP socket
+  (`data/live_tap.json`); the bridge runs onset detection in real
+  time (aubio when installed, otherwise a stdlib energy detector)
+  and the beat clock locks to the measured onsets, falling back to
+  the BPM clock when the tap goes quiet. Off by default.
+- Plexamp direct following (`GET /api/plexamp/status`,
+  `POST /api/plexamp/config`; config in `data/plexamp.json` or
+  `PLEX_URL`/`PLEX_TOKEN`; off by default): start Plexamp and the
+  lights follow within seconds, stop and they settle.
+- Emergency stop (`POST /api/emergency-stop`): halts every engine
+  and lands a calm static warm-gold frame within a second, and
+  disarms the scheduler until re-armed.
+- 288 tests passing, verified live on port 8055.
+
+## 2026-12-01 — Sprint 2, "Choreography" (sequencer & show design)
+
+- Sequence model: a versioned JSON document (tracks per room/zone,
+  steps with start bar, duration, pattern, palette, speed,
+  intensity), one file per sequence in `data/sequences/`,
+  validated on load and on save, old versions migrated
+  (`/api/sequences` CRUD, favourite, duplicate, export/import).
+- Timeline editor in the UI: beat-grid timeline, one track per zone,
+  steps with pattern + palette pickers, playhead preview.
+- Transitions: `crossfade` (1–4 beats) or `cut` between scenes,
+  sequences, presets, and shows — no hard jumps mid-song.
+- Effect library expansion: meteor, comet, twinkle, rainbow,
+  snowfall, fire, lightning, gradient wipes, colour breathing —
+  first-class patterns usable in scenes, sequences, and music sync
+  (17 patterns total, listed by `GET /api/patterns`).
+- Per-zone choreography: zone offsets (delay in beats), mirroring,
+  and call-and-response between zones.
+- Sequence library: import/export (file + URL), duplicate, tag,
+  favourite.
+- Show mode: an ordered playlist of sequences + songs that loops
+  (`/api/shows`, `data/shows.json`).
+- 137 tests passing, verified live.
+
+## 2026-12-01 — Music-sync redesign (Docker + Music Assistant + presets)
+
+- Docker-only deployment: bridge + Music Assistant as two
+  containers on a Linux host, both host-networked
+  (`docker-compose.yml`); no installer, no desktop app.
+- Music Assistant is the music brain (Spotify + local files, Plex
+  as a provider); the bridge asks it what is playing and works the
+  beat out itself — neither Spotify nor Music Assistant exposes
+  tempo data. Direct Spotify sync kept as a legacy fallback.
+- `MusicSyncEngine`: beat-driven pulse, chase, strobe, flashes,
+  and buildup at up to ~15 fps, pre-triggering beats by measured
+  send latency; no beat lock falls back to a slow ambient fade.
+- Beat clock: aubio pre-analysis of local files cached in
+  `data/analysis/`, BPM fallback for streams, live audio tap for
+  streams (see Sprint 3).
+- Presets: a playlist tied to a light show (scene + pattern +
+  parameters), with tags and favourites (`data/presets.json`,
+  `/api/presets`); one tap starts the playlist and the show
+  together; patterns can chain as `{pattern, bars}` steps.
+- PWA: installable home-screen app (`static/manifest.webmanifest`,
+  `static/sw.js`); HTTPS needed for the service worker
+  (Tailscale `serve` in front of the bridge).
+- Strobe safety from day one: opt-in per preset, 4 Hz default cap,
+  8 Hz hard cap enforced in the engine, auto-disable on beat-lock
+  loss.

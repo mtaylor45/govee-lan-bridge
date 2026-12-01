@@ -126,6 +126,45 @@ directories, and the engine tests use stub send functions / clocks.
   script/style, no-show case handled, state shown as text (not
   colour-only), plus the `/guest` route returning HTML and the
   `reduce-motion-toggle` present in `index.html`.
+- `test_sprint5_adaptive_fps.py` (Sprint 5, worker A) —
+  `music_sync.py` adaptive frame rate: cap steps up 2.5 fps after
+  20 consecutive in-budget frames toward a 30 fps ceiling, steps
+  down 5 fps immediately on any overrun, bounded to [15, 30];
+  `fps` / `fps_cap` / `frame_send_ms` in `status()`; slow-link
+  behaviour unchanged (cap never leaves 15).
+- `test_sprint5_bridge_patch.py` (Sprint 5, worker A) — bridge.py
+  integration for the Sprint 5 patch: `udp_send` fire-and-forget
+  (`wait_reply=False`), emergency static frame without reply
+  waits, `EffectEngine.last_frame` + preview `effects` tier, UI
+  latency/fps pill. Skipped until the patch lands (Sprint 4
+  convention).
+- `test_sequence_sharing.py` (Sprint 5, worker C) —
+  `sequence_sharing.py`: URL checks (https-only, credentials,
+  redirect-to-http), content-type gate (JSON / `*+json` /
+  `text/plain` accepted, HTML rejected), oversize cap, fetcher
+  failures as errors, strobe gate per flashing pattern, import
+  round-trip with a fresh id, and a real-urllib fetch against a
+  local HTTP server (no live network).
+- `test_content_packs.py` (Sprint 5, worker C) — every pack file
+  validates through `validate_sequence` / `validate_preset`, only
+  the 17 existing patterns, modest length (<= 32 bars), all tracks
+  target `"all"` (no hard-coded zone/room ids), strobing patterns
+  only in the two README-called-out sequences with an explicit
+  `strobe` opt-in, unique sequence ids, pack READMEs present.
+- `test_api_import_url.py` (Sprint 5, worker C) — bridge.py
+  integration: 201 / 400 conventions, `allow_strobe`
+  passthrough, error passthrough, fetch stubbed at
+  `bridge.import_sequence_from_url`.
+- `test_version.py` (Sprint 5, worker D) — `version.py`:
+  `VERSION` constant is a valid `X.Y.Z` string; `GET /api/status`
+  reports it (skipped until the patch lands).
+- `test_docs_site.py` (Sprint 5, worker D) — `docs/site/`:
+  all pages exist, every internal link resolves, inline CSS
+  only (no external scripts/stylesheets), titles + nav on every
+  page, no Windows/.exe install path ("Windows" is allowed only
+  in sentences saying it is NOT supported, e.g. the Docker
+  Desktop host-networking caveat), and the `GET /docs` route
+  serving the pages (skipped until the patch lands).
 
 ## Notes (worker A files)
 

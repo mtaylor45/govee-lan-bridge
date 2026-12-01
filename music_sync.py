@@ -24,8 +24,12 @@ Latency: Govee LAN commands cost ~10–30 ms per light, sent
 sequentially, so a 6-light frame costs ~60–180 ms. The engine
 measures its own send time (rolling average) and evaluates the beat
 phase ``latency`` ahead of wall time, so the light lands on the
-beat instead of after it. Frame rate is capped at ~15 fps and
-unchanged frames are not re-sent.
+beat instead of after it. Frame rate is adaptive (Sprint 5): the
+cap starts at the historical ~15 fps floor and steps up toward
+30 fps only while frames consistently finish well inside budget,
+stepping back down immediately on any overrun — so a single light
+on a slow link behaves exactly as it always did, and a fast link
+gets a smoother show. Unchanged frames are not re-sent.
 
 When there is no beat lock (paused, buffering, unknown track) the
 engine falls back to a slow ambient fade through the palette — the
@@ -45,9 +49,18 @@ STROBE_HARD_CAP_HZ = 8.0
 PATTERNS = ("pulse", "chase", "strobe", "flashes", "buildup") \
     + tuple(NEW_PATTERNS)
 
-# Frame budget: ~15 fps max, and never send a frame identical to the
-# previous one (avoids UDP spam on a quiet fallback).
-_MAX_FPS = 15.0
+# Frame budget (Sprint 5 — adaptive). The floor is the historical
+# ~15 fps behaviour: a single light on a slow link behaves exactly
+# as it always did. Where the send path keeps up, the cap steps up
+# toward 30 fps; any overrun steps it back down. Never unbounded,
+# never below the floor.
+_FPS_FLOOR = 15.0
+_FPS_CEILING = 30.0
+_FPS_STEP_UP = 2.5       # fps gained per step-up
+_FPS_STEP_DOWN = 5.0     # fps lost per overrun (faster down than up)
+_FPS_GOOD_FRAMES = 20    # consecutive in-budget frames before a step-up
+_FPS_HEADROOM = 0.6      # "well inside budget": frame used < 60% of it
+_MAX_FPS = _FPS_FLOOR    # backwards-compatible alias for the floor
 
 
 def _lerp(a, b, t):
@@ -77,6 +90,10 @@ class MusicSyncEngine:
         self._scene_id = None
         self._latency = 0.12        # seconds per frame, rolling average
         self._last_frame = {}       # device_id -> (r, g, b)
+        self._fps_cap = _FPS_FLOOR  # adaptive cap, moves in _adapt_cap
+        self._fps = 0.0             # measured achieved fps (EMA)
+        self._fps_ema_interval = None  # EMA of inter-frame interval (s)
+        self._good_frames = 0       # consecutive frames well in budget
         self._last_track_id = None
         self._last_progress_sync = 0.0
         self._buildup_start_beat = None
@@ -102,6 +119,10 @@ class MusicSyncEngine:
             self._transition = transition
             self._running = True
             self._last_frame = {}
+            self._fps_cap = _FPS_FLOOR
+            self._fps = 0.0
+            self._fps_ema_interval = None
+            self._good_frames = 0
             self._last_track_id = None
             self._last_progress_sync = 0.0
             self._buildup_start_beat = None
@@ -114,6 +135,7 @@ class MusicSyncEngine:
             self._running = False
             self._devices = []
             self._transition = None
+            self._fps = 0.0
         t = self._thread
         if t and t.is_alive() and t is not threading.current_thread():
             t.join(timeout=2)
@@ -133,7 +155,27 @@ class MusicSyncEngine:
                 "strobe_enabled": self._strobe_allowed(),
                 "effective_flash_hz": self._effective_flash_hz(),
                 "latency_ms": round(self._latency * 1000),
+                # Sprint 5: measured performance. latency_ms is the
+                # rolling per-light send time; frame_send_ms is the
+                # estimated cost of one whole frame (per-light cost
+                # times the device count); fps is the achieved frame
+                # rate and fps_cap the current adaptive cap.
+                "frame_send_ms": round(
+                    self._latency * max(1, len(self._devices)) * 1000),
+                "fps": round(self._fps, 1),
+                "fps_cap": round(self._fps_cap, 1),
             }
+
+    @property
+    def fps(self):
+        """Measured achieved frame rate (frames/s); 0.0 when stopped."""
+        return round(self._fps, 1) if self._running else 0.0
+
+    @property
+    def effective_fps(self):
+        """Current adaptive frame-rate cap (fps). Bounded to
+        [_FPS_FLOOR, _FPS_CEILING]; starts at the floor on start()."""
+        return round(self._fps_cap, 1)
 
     @property
     def last_frame(self):
@@ -202,8 +244,32 @@ class MusicSyncEngine:
         # roughly this times the device count (updated by the caller).
         self._latency = 0.8 * self._latency + 0.2 * dt
 
+    def _adapt_cap(self, dt, min_dt):
+        """Move the frame cap toward what the send path can sustain.
+
+        Step up only after ``_FPS_GOOD_FRAMES`` consecutive frames
+        that finish well inside budget (``_FPS_HEADROOM``); step
+        down immediately on any overrun — faster down than up, so a
+        slow link sheds load at once instead of stuttering. Bounded
+        to ``[_FPS_FLOOR, _FPS_CEILING]``: never below the
+        historical 15 fps behaviour, never unbounded.
+        """
+        if dt > min_dt:
+            self._good_frames = 0
+            if self._fps_cap > _FPS_FLOOR:
+                self._fps_cap = max(_FPS_FLOOR,
+                                    self._fps_cap - _FPS_STEP_DOWN)
+        elif dt < _FPS_HEADROOM * min_dt:
+            self._good_frames += 1
+            if self._good_frames >= _FPS_GOOD_FRAMES:
+                self._good_frames = 0
+                self._fps_cap = min(_FPS_CEILING,
+                                    self._fps_cap + _FPS_STEP_UP)
+        else:
+            self._good_frames = 0
+
     def _run(self):
-        min_dt = 1.0 / _MAX_FPS
+        prev_t0 = None
         while True:
             with self._lock:
                 if not self._running:
@@ -216,6 +282,19 @@ class MusicSyncEngine:
             if not devices:
                 break
             t0 = time.time()
+            # Measured achieved frame rate: EMA of the inter-frame
+            # interval. Gaps over 5 s are stalls (pause/debugger),
+            # not frames — they must not drag the average down.
+            if prev_t0 is not None:
+                interval = t0 - prev_t0
+                if 0 < interval < 5.0:
+                    if self._fps_ema_interval is None:
+                        self._fps_ema_interval = interval
+                    else:
+                        self._fps_ema_interval = (
+                            0.9 * self._fps_ema_interval + 0.1 * interval)
+                    self._fps = 1.0 / self._fps_ema_interval
+            prev_t0 = t0
             self._refresh_track()
             # Evaluate the beat slightly ahead so the light lands on it.
             ahead = min(0.35, self._latency * max(1, len(devices)))
@@ -235,6 +314,8 @@ class MusicSyncEngine:
                     self._send_timed(dev, r, g, b)
                     self._last_frame[dev] = (r, g, b)
             dt = time.time() - t0
+            min_dt = 1.0 / self._fps_cap
+            self._adapt_cap(dt, min_dt)
             if dt < min_dt:
                 time.sleep(min_dt - dt)
 

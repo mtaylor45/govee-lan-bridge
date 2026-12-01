@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting — Govee LAN Bridge docs</title>
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6;max-width:780px;margin:0 auto;padding:24px 20px 64px;color:#1c1c1c;background:#fff}
+h1{font-size:1.7em;line-height:1.25}
+h2{border-bottom:1px solid #ccc;padding-bottom:4px;margin-top:1.8em}
+h3{margin-top:1.4em}
+a{color:#0b5fff}
+code{background:#f0f0f0;padding:1px 5px;border-radius:3px;font-size:.92em}
+pre{background:#f0f0f0;padding:12px;border-radius:6px;overflow-x:auto}
+pre code{background:none;padding:0}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #ccc;padding:6px 10px;text-align:left;vertical-align:top}
+nav{background:#f5f5f5;border:1px solid #ddd;border-radius:6px;padding:10px 16px;margin:1em 0}
+nav a{margin-right:14px}
+.note{background:#eef6ff;border-left:4px solid #0b5fff;padding:10px 14px;margin:1em 0}
+.warn{background:#fff4e0;border-left:4px solid #c77f00;padding:10px 14px;margin:1em 0}
+footer{margin-top:3em;border-top:1px solid #ccc;padding-top:10px;color:#666;font-size:.9em}
+@media (prefers-color-scheme: dark){
+  body{color:#e8e8e8;background:#121212}
+  a{color:#8ab4f8}
+  code,pre{background:#262626}
+  nav{background:#1e1e1e;border-color:#333}
+  h2{border-color:#444}
+  td,th{border-color:#444}
+  .note{background:#12233d;border-left-color:#8ab4f8}
+  .warn{background:#2e230a;border-left-color:#e0a030}
+  footer{border-color:#444;color:#999}
+}
+</style>
+</head>
+<body>
+<nav><strong>Govee LAN Bridge docs:</strong>
+<a href="index.html">Home</a>
+<a href="setup.html">Setup</a>
+<a href="first-show.html">First show</a>
+<a href="troubleshooting.html">Troubleshooting</a></nav>
+
+<h1>Troubleshooting</h1>
+<p>Common problems, in the order you are most likely to hit them.
+Start with the logs — most answers are there:</p>
+<pre><code>docker compose logs govee-lan-bridge        # last lines
+docker compose logs -f govee-lan-bridge     # follow live
+docker compose logs music-assistant         # the other half</code></pre>
+<p>And the status endpoints, which you can open in any browser:</p>
+<ul>
+<li><code>GET /api/status</code> — bridge + engine status
+(<code>devices</code>, <code>ma</code>, <code>music_sync</code>,
+<code>schedule</code>, <code>show_state</code>, <code>version</code>).</li>
+<li><code>GET /api/music/status</code> — Music Assistant connection,
+now-playing, beat clock.</li>
+<li><code>GET /api/music-sync/status</code> — music-sync state, beat
+lock, flash rate.</li>
+<li><code>GET /api/schedule/next</code> — next scheduled start/stop,
+entry name, disarmed flag, manual hold.</li>
+</ul>
+
+<h2>No lights found after rescan</h2>
+<p>Enable <strong>LAN Control</strong> on each light in the Govee
+Home app (device → settings gear → LAN Control → on), then hit
+Rescan. The bridge previously found zero devices until this was
+enabled per light — it is the cause almost every time.</p>
+
+<h2>Discovery finds nothing, but the lights are on</h2>
+<p>The host must be on the <strong>same subnet / VLAN</strong> as the
+lights. Multicast discovery does not cross VLAN boundaries. If the
+host cannot share the lights' subnet, add lights manually by IP
+(Lights → Manual IP, or
+<code>POST /api/devices/add {"ip": "192.168.x.x", "name": "Porch"}</code>)
+— control still works, only discovery is lost. Check the host is
+actually on the right network (<code>hostname -I</code> on the host,
+or your router's client list) rather than assuming.</p>
+
+<h2>Music sync says Music Assistant is not configured</h2>
+<p>Set <code>MA_URL</code> and <code>MA_TOKEN</code> in
+<code>docker-compose.yml</code> and restart the bridge container
+(<code>docker compose restart govee-lan-bridge</code>).
+<code>GET /api/music/status</code> shows the connection state and
+the reason. The usual mistake is creating the token but forgetting
+to restart the bridge, or pasting the token with the
+<code>MA_TOKEN</code> line still commented out.</p>
+
+<h2>Music sync runs, but the beat never locks</h2>
+<p>Three different mechanisms, and which one you get depends on the
+source:</p>
+<ul>
+<li><strong>Local files:</strong> need a library scan first
+(<code>POST /api/music/scan {"root": "/music"}</code>). Until a
+track has been analysed, there is no beat grid to lock to.</li>
+<li><strong>Streams (Spotify, Plexamp):</strong> use a BPM fallback
+— a free-running beat clock from track metadata, re-synced on
+elapsed-time reports. It drifts. That is expected, not a bug. True
+live beat detection for streams needs the
+<a href="setup.html">live audio tap</a>
+(<code>data/live_tap.json</code>); without it, streams never get
+better than the fallback.</li>
+<li><strong>Live tap configured but no lock:</strong> check the tap
+player is actually writing PCM (the pipe file should be growing,
+or the TCP socket connected) and that
+<code>GET /api/music/status</code> reports the beat source as
+<code>live_tap</code>. When the tap goes quiet the clock falls back
+to BPM on purpose.</li>
+</ul>
+<p>With no beat lock at all the engine falls back to a slow ambient
+fade — the lights never freeze or go dark. If they <em>are</em>
+frozen, something else is wrong: check the logs and
+<code>GET /api/music-sync/status</code>.</p>
+
+<h2>Presets do nothing</h2>
+<p>Presets need Music Assistant — they start a playlist on an MA
+player. Check the MA connection first
+(<code>GET /api/music/status</code>). Also check the preset's player
+name matches a real MA player (<code>GET /api/music/players</code>):
+a renamed or removed player silently strands the preset.</p>
+
+<h2>Strobe never fires</h2>
+<p>Strobe is opt-in per preset and auto-disables without beat lock.
+Check the preset's strobe setting and the beat-lock state in
+<code>/api/music-sync/status</code>. The flash rate is capped at
+4 Hz by default (8 Hz hard) in the engine, so on a fast track the
+engine flashes on every Nth beat — that is the cap working, not a
+fault.</p>
+
+<h2>Scheduler not firing</h2>
+<p>Work through this list in order:</p>
+<ol>
+<li><code>GET /api/schedule/next</code> — is there a next start at
+all? If the entry list is empty, nothing is scheduled.</li>
+<li><strong>Disarmed?</strong> The emergency stop disarms the
+scheduler until re-armed. Re-arm with
+<code>POST /api/schedule/enable</code>. A manual stop also holds
+the schedule until the next scheduled start — that is by design,
+and <code>/api/schedule/next</code> reports the hold.</li>
+<li><strong>Wrong time?</strong> Sunset triggers come from the
+latitude/longitude/timezone in <code>data/schedule.json</code>
+under <code>"config"</code> (defaults: Purcellville, VA,
+<code>39.13235, -77.70795, America/New_York</code>). If the next
+start is hours off, those values do not match your house. Also
+note: if the container image lacks tzdata, the scheduler falls back
+to the container's local zone, then UTC.</li>
+<li><strong>Blackout or date range?</strong> Check the entry's
+blackout dates and <code>date_from</code> / <code>date_to</code> —
+an entry outside its date range never fires.</li>
+<li><strong>Show missing?</strong> A schedule entry points at a
+show by id. If that show was deleted, the entry has nothing to
+start.</li>
+</ol>
+
+<h2>Emergency stop — and what it leaves behind</h2>
+<p><code>POST /api/emergency-stop</code> (or the big stop in Show
+Control) halts every engine and lands a calm static warm-gold frame
+within a second. It also <strong>disarms the scheduler</strong>
+until re-armed with <code>POST /api/schedule/enable</code>. If the
+show does not start the next evening, a forgotten disarm after a
+stop is the first thing to check.</p>
+
+<h2>Preview shows idle while a candle/fireplace effect runs</h2>
+<p>Known gap, not a fault in your setup: the preview reads each
+engine's last frame, and <code>EffectEngine</code> exposes no
+<code>last_frame</code>, so while a per-light effect runs the
+preview reports <code>idle</code> with all devices
+<code>null</code>. Do not read that as "lights off" — render it as
+"unknown / effect running". The lights themselves are doing exactly
+what the effect says.</p>
+
+<h2>Containers won't start</h2>
+<p>Check <code>docker compose logs</code>. Host networking is
+required; if the host's Docker cannot do host networking, this stack
+cannot run there (Docker Desktop on macOS/Windows is out for this
+reason). A port already in use (<code>8055</code> or
+<code>8095</code>) is the other usual cause — something else on the
+host is already listening.</p>
+
+<h2>UI looks stale after an upgrade</h2>
+<p>Hard-refresh the page. The service worker caches the app shell
+and picks the new version up on the next load; a stale tab can keep
+showing the old UI. Check the footer version (shown there once the
+Sprint 5 release patch lands) against
+<code>GET /api/status</code>'s <code>version</code> field — if they
+disagree, you are looking at a cached page.</p>
+
+<h2>Still stuck?</h2>
+<ul>
+<li>Restart the stack: <code>docker compose restart</code>, or a
+full <code>docker compose down &amp;&amp; docker compose up -d</code>
+(your setup lives in <code>./data</code>, so a restart never wipes
+it).</li>
+<li>Rebuild after a code change:
+<code>docker compose up --build -d</code>.</li>
+<li>Open an issue at
+<a href="https://github.com/mtaylor45/govee-lan-bridge/issues">github.com/mtaylor45/govee-lan-bridge/issues</a>
+with the output of <code>GET /api/status</code> and the last lines
+of <code>docker compose logs govee-lan-bridge</code>. Never paste
+tokens — <code>MA_TOKEN</code>, <code>PLEX_TOKEN</code> and Spotify
+secrets live in <code>data/</code> and environment variables only,
+never in the repo or in an issue.</li>
+</ul>
+
+<footer>Govee LAN Bridge v1.0.0 · <a href="index.html">Home</a> ·
+<a href="setup.html">Setup</a> ·
+<a href="first-show.html">First show</a></footer>
+</body>
+</html>

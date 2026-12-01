@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Govee LAN Bridge — Docs</title>
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6;max-width:780px;margin:0 auto;padding:24px 20px 64px;color:#1c1c1c;background:#fff}
+h1{font-size:1.7em;line-height:1.25}
+h2{border-bottom:1px solid #ccc;padding-bottom:4px;margin-top:1.8em}
+h3{margin-top:1.4em}
+a{color:#0b5fff}
+code{background:#f0f0f0;padding:1px 5px;border-radius:3px;font-size:.92em}
+pre{background:#f0f0f0;padding:12px;border-radius:6px;overflow-x:auto}
+pre code{background:none;padding:0}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #ccc;padding:6px 10px;text-align:left;vertical-align:top}
+nav{background:#f5f5f5;border:1px solid #ddd;border-radius:6px;padding:10px 16px;margin:1em 0}
+nav a{margin-right:14px}
+.note{background:#eef6ff;border-left:4px solid #0b5fff;padding:10px 14px;margin:1em 0}
+.warn{background:#fff4e0;border-left:4px solid #c77f00;padding:10px 14px;margin:1em 0}
+footer{margin-top:3em;border-top:1px solid #ccc;padding-top:10px;color:#666;font-size:.9em}
+@media (prefers-color-scheme: dark){
+  body{color:#e8e8e8;background:#121212}
+  a{color:#8ab4f8}
+  code,pre{background:#262626}
+  nav{background:#1e1e1e;border-color:#333}
+  h2{border-color:#444}
+  td,th{border-color:#444}
+  .note{background:#12233d;border-left-color:#8ab4f8}
+  .warn{background:#2e230a;border-left-color:#e0a030}
+  footer{border-color:#444;color:#999}
+}
+</style>
+</head>
+<body>
+<nav><strong>Govee LAN Bridge docs:</strong>
+<a href="index.html">Home</a>
+<a href="setup.html">Setup</a>
+<a href="first-show.html">First show</a>
+<a href="troubleshooting.html">Troubleshooting</a></nav>
+
+<h1>Govee LAN Bridge</h1>
+<p>A local web controller for Govee lights, driven over the
+<strong>Govee LAN API</strong> (local UDP — no cloud round-trip, no rate
+limits, no account needed). Dynamic scenes and beat-driven light shows
+run in a server-side engine, so they keep playing even with the browser
+tab closed.</p>
+
+<p>The bridge runs as a Docker container on a Linux host on the same
+network as your lights, next to a
+<a href="https://music-assistant.io">Music Assistant</a> container that
+handles the music (Spotify, local files, Plex). The bridge asks Music
+Assistant <em>what</em> is playing; the bridge itself works out the
+beat — neither Spotify nor Music Assistant exposes tempo data.</p>
+
+<div class="warn"><strong>Docker-only.</strong> There is no installer,
+no desktop app, no other way to run it. The host must be Linux:
+Docker Desktop on macOS and Windows does not support host networking,
+which this stack requires. See <a href="setup.html">Setup</a>.</div>
+
+<h2>What it does</h2>
+<ul>
+<li><strong>Light cards</strong> — per-light power, brightness, colour
+presets + custom picker, colour temperature (2000–9000&nbsp;K).</li>
+<li><strong>Scene gallery</strong> — 12 one-tap dynamic scenes:
+Halloween (Haunted Mansion, Jack-o'-Lantern, Witch's Brew, Blood Moon,
+Phantom Chase), Christmas (Classic Christmas, Winter Wonderland, Candy
+Cane, Northern Lights, Golden Noël), Everyday (Sunset Glow, Ocean
+Breeze). Custom scenes can be built in the Scenes tab from palettes
+and patterns.</li>
+<li><strong>Rooms and zones</strong> — group lights any way you like;
+a light can belong to any combination of rooms and zones, nothing is
+excluded. Group power, brightness, colour, colour-temp and scene fan
+out to every member light.</li>
+<li><strong>Music sync</strong> — beat-driven pulse, chase, strobe,
+flashes and buildup from Music Assistant, at up to ~15 fps. Local
+files are pre-analysed for tempo and beat grid; streams use a BPM
+fallback, or a live audio tap for true beat lock.</li>
+<li><strong>Presets</strong> — tie a playlist to a light show (scene +
+pattern + parameters), with tags and favourites. One tap starts the
+playlist on its Music Assistant player and the show together.</li>
+<li><strong>Sequences &amp; shows</strong> — build a show on a
+beat-grid timeline (one track per zone, steps with pattern, palette,
+speed, intensity), then chain sequences into a show that loops.
+Transitions crossfade over 1–4 beats instead of jumping.</li>
+<li><strong>Scheduler &amp; show states</strong> — calendar entries
+start and stop shows on fixed times or at sunset (computed locally,
+no external service), with recurring rules, overrides and blackout
+dates. The house is always in one state — off / attract / show —
+and is never dark at show time. One big emergency stop halts
+everything to a calm static frame within a second.</li>
+<li><strong>Layout &amp; live preview</strong> — draw the house and
+yard, drag lights onto it (a light's zone follows where it is
+placed), and watch a frame-for-frame preview of exactly what the
+bridge is sending to the lights.</li>
+<li><strong>Guest view</strong> (<code>/guest</code>) — a read-only
+page for visitors: what is playing, the schedule, the show state.
+No controls, no config.</li>
+<li><strong>PWA</strong> — installable home-screen app, no App Store.
+The service worker needs HTTPS to register (for example Tailscale
+<code>serve</code> in front of the bridge); over plain HTTP the
+home-screen icon still works, offline caching does not.</li>
+</ul>
+
+<h2>Safety</h2>
+<p>Strobing carries a real photosensitivity risk, so the engine
+enforces the rules rather than suggesting them: strobe is
+<strong>opt-in per preset</strong> (off by default), the flash rate is
+capped at <strong>4 Hz by default</strong> and <strong>8 Hz hard</strong>
+no matter how fast the track is, and strobe auto-disables the moment
+beat lock is lost. The UI labels strobe presets with a warning and
+shows the effective flash rate before it starts.</p>
+
+<h2>Ports</h2>
+<table>
+<tr><th>Port</th><th>Service</th></tr>
+<tr><td><code>8055</code></td><td>Govee LAN Bridge (web UI + API)</td></tr>
+<tr><td><code>8095</code></td><td>Music Assistant (web UI + websocket)</td></tr>
+</table>
+
+<h2>Start here</h2>
+<ul>
+<li><a href="setup.html">Setup</a> — prerequisites, Docker Compose,
+first run, adding lights, connecting Music Assistant and Plexamp.</li>
+<li><a href="first-show.html">First show in an evening</a> — from
+zero to a working show in one evening, step by step.</li>
+<li><a href="troubleshooting.html">Troubleshooting</a> — lights not
+found, music sync not locking, scheduler not firing, emergency stop,
+logs.</li>
+</ul>
+
+<h2>Deeper reading</h2>
+<ul>
+<li><a href="https://github.com/mtaylor45/govee-lan-bridge">README</a>
+— quickstart, configuration table, full API quick reference.</li>
+<li><a href="https://github.com/mtaylor45/govee-lan-bridge/blob/main/docs/music-sync-design.md">Music-sync design doc</a>
+— architecture, the beat clock, the live audio tap, presets.</li>
+<li><a href="https://github.com/mtaylor45/govee-lan-bridge/blob/main/docs/sprint-plan.md">Sprint plan</a>
+— where the project is heading (sequencer, scheduler, visualizer,
+scale &amp; share).</li>
+<li><a href="https://github.com/mtaylor45/govee-lan-bridge/blob/main/CHANGELOG.md">Changelog</a>
+— what landed in each release.</li>
+</ul>
+
+<footer>Govee LAN Bridge v1.0.0 · MIT licence · Docs readable as
+plain files — no build step, no server needed. Once the bridge has
+the <code>/docs</code> route (Sprint 5 patch), these same pages are
+also served at <code>http://&lt;host&gt;:8055/docs/</code>.</footer>
+</body>
+</html>

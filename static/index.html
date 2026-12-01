@@ -844,6 +844,7 @@
 <div id="musicbar">
   <span id="mb-track">—</span>
   <span id="mb-beat" class="pill">○ No beat lock</span>
+  <span id="mb-perf" class="pill" style="display:none"></span>
   <button id="mb-stop" onclick="musicSyncStop()">■ Stop</button>
 </div>
 
@@ -853,7 +854,7 @@
   <button id="np-stop" onclick="stopScene()">■ Stop</button>
 </div>
 
-<footer>Govee LAN Bridge · scenes run on the bridge — safe to close this tab</footer>
+<footer>Govee LAN Bridge · <span id="app-version">v1.0.0</span> · scenes run on the bridge — safe to close this tab</footer>
 
 <script>
 const PRESETS = ["#ff0000","#ff7f00","#ffff00","#00ff00","#00ffff","#0000ff","#8b00ff","#ff00ff","#ffffff","#ffb46b"];
@@ -872,6 +873,11 @@ async function api(path, opts={}) {
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
+
+async function loadVersion(){
+  try{ const st = await api("/api/status"); if(st.version) $("app-version").textContent = "v" + st.version; }catch(e){}
+}
+loadVersion();
 
 function setConn(ok, text) {
   $("conn").classList.toggle("ok", ok);
@@ -1473,6 +1479,11 @@ async function pollMusic(){
       $("mb-beat").textContent = beat.locked
         ? `● Beat locked · ${beat.bpm ? Math.round(beat.bpm)+" BPM" : ""} (${beat.source||"?"})`
         : "○ No beat lock";
+      const perf = $("mb-perf");
+      if(sync.running && sync.fps !== undefined){
+        perf.style.display = "";
+        perf.textContent = `${sync.fps} fps · ${sync.latency_ms} ms send`;
+      } else perf.style.display = "none";
     } else bar.classList.remove("show");
   }catch(e){}
 }

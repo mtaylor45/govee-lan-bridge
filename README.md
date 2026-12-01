@@ -109,6 +109,20 @@ Rooms, zones, presets, Spotify tokens and the audio-analysis cache
 live in `./data` (mounted volume), so rebuilds never wipe them.
 Music Assistant's own data lives in `./ma-data`.
 
+## Upgrading
+
+```bash
+git pull
+docker compose up --build -d
+```
+
+Your setup survives: rooms, zones, presets, sequences, shows,
+layout and tokens live in `./data` (a mounted volume, not part of
+the image), so a rebuild never wipes them. The Docker build itself
+is covered by the deployment steps above. If the UI looks stale
+after an upgrade, hard-refresh the page — the service worker caches
+the app shell and picks the new version up on the next load.
+
 ## Configuration
 
 All configuration is environment variables on the bridge service in
@@ -280,6 +294,30 @@ show plus `POST /api/shows/stop` and `GET /api/shows/status`).
 whether it flashes or is beat-driven. `GET /api/status` reports the
 sequence engine and show runner under `sequences` and `shows`.
 
+**Importing a sequence from a URL.** `POST /api/sequences/import-url`
+with `{"url": "<https URL>"}` fetches a sequence JSON document — a
+gist, a raw file in a repo, any public JSON endpoint — validates it
+through the same validator as a hand-written sequence, and imports
+it under a fresh id (201). The fetch is HTTPS only (an `http` URL,
+or a redirect to one, is a 400), the response must be JSON
+(`text/html` error pages are rejected), responses over ~1 MB are
+rejected, and the fetch times out after ~10 s. **Strobe safety:**
+a sequence that uses a strobing pattern (`strobe`, `flashes`,
+`lightning`) is rejected with a 400 naming the opt-in unless the
+request also carries `"allow_strobe": true`. See
+`sequence_sharing.py`.
+
+**Holiday content packs.** Curated, tested sequence + preset packs
+ship in the repo under `content/` — `christmas/` (4 sequences, 2
+presets), `halloween/` (4 sequences, 2 presets) and `july4th/` (4
+sequences, 2 presets). Every pack sequence targets `"all"` lights,
+so it loads and plays on any setup with no edits; each pack README
+describes the pack, what lights/scenes it suits, how to import it
+(file import or import-url), and how zone mapping works. The
+Halloween and July 4th packs each contain one strobing sequence
+(Storm Night / Fireworks Finale) whose README calls out the strobe
+opt-in explicitly; the Christmas pack has no flashing patterns.
+
 **Transitions.** Starting a scene, music sync, preset, sequence or
 show accepts an optional `"transition": {"type": "crossfade"|"cut",
 "beats": 1-4}` in the JSON body. `"cut"` (the default) is the old
@@ -358,6 +396,7 @@ flash rate before it starts.
 | GET/PUT/DELETE | `/api/sequences/<id>` | get / update / delete a sequence |
 | POST | `/api/sequences/<id>/favorite`, `/duplicate`, `/play`, `/export`, `/stop` | favourite / duplicate / play `{"transition", "loop", "bpm_override"}` / export JSON / stop that sequence (404 if unknown) |
 | POST | `/api/sequences/import`, `/api/sequences/stop` | import a sequence JSON / stop the running sequence |
+| POST | `/api/sequences/import-url` | import a sequence from an HTTPS URL `{"url", "allow_strobe"?}` (201; 400 on fetch / validation / strobe-opt-in errors) |
 | GET | `/api/sequences/status`, `/api/patterns` | sequence engine state / all patterns with flags |
 | GET/POST | `/api/shows` | list (filter `?tag=&favorite=`), create |
 | GET/PUT/DELETE | `/api/shows/<id>` | get / update / delete a show |

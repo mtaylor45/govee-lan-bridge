@@ -22,9 +22,10 @@ RUN apt-get update \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY bridge.py ma_client.py music_sync.py presets.py .
+COPY bridge.py ma_client.py music_sync.py presets.py version.py .
 COPY audio ./audio
 COPY static ./static
+COPY docs ./docs
 
 # Rooms, zones, presets, Spotify tokens and analysis cache persist here
 # (mount a volume over it).
