@@ -13,8 +13,20 @@ First versioned release.
 - Added this changelog.
 - Added a static docs site under `docs/site/` (landing, setup,
   first-show, and troubleshooting guides), readable by opening the
-  files directly and served by the bridge at `/docs` when the
-  Sprint 5 patch lands.
+  files directly and served by the bridge at `/docs`.
+- Adaptive frame rate in the music engine: the cap starts at the
+  historical 15 fps floor and steps up toward 30 fps only while
+  frames finish well inside budget, stepping back down fast on any
+  overrun; live fps and send latency are reported in
+  `GET /api/music-sync/status` and shown in the UI now-playing bar.
+- Holiday content packs under `content/` (christmas, halloween,
+  july4th — 4 sequences and 2 presets each, 12 sequences total).
+- Sequence sharing: `POST /api/sequences/import-url` imports a
+  sequence JSON from an HTTPS URL (validated, ~1 MB cap, ~10 s
+  timeout, strobe opt-in required for flashing patterns).
+- Preview now shows per-light candle/fireplace colours
+  (`EffectEngine.last_frame`), closing the Sprint 4 known gap where
+  the preview reported `idle` while an effect ran.
 - Service-worker cache bumped to v6 (`govee-hue-shell-v6`).
 - One-line upgrade path documented in the README:
   `git pull` + `docker compose up --build -d`.

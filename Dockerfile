@@ -22,10 +22,22 @@ RUN apt-get update \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY bridge.py ma_client.py music_sync.py presets.py version.py .
+COPY bridge.py ma_client.py music_sync.py presets.py version.py \
+     auto_choreo.py custom_scenes.py emergency.py layout.py \
+     patterns.py plexamp.py preview.py scheduler.py \
+     sequence_engine.py sequence_sharing.py sequences.py \
+     show_state.py shows.py transitions.py .
 COPY audio ./audio
 COPY static ./static
 COPY docs ./docs
+# Holiday content packs (content/christmas, halloween, july4th):
+# shipped in the image so the packs travel with the release. The
+# bridge does not read them at startup — a pack is imported through
+# the API from a checkout (POST /api/sequences/import). Note
+# .dockerignore excludes *.md, so the pack READMEs and the
+# markdown design docs are not in the image; only the JSON packs
+# and the docs/site HTML the bridge serves at /docs are.
+COPY content ./content
 
 # Rooms, zones, presets, Spotify tokens and analysis cache persist here
 # (mount a volume over it).

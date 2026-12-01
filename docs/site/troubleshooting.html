@@ -159,13 +159,13 @@ show does not start the next evening, a forgotten disarm after a
 stop is the first thing to check.</p>
 
 <h2>Preview shows idle while a candle/fireplace effect runs</h2>
-<p>Known gap, not a fault in your setup: the preview reads each
-engine's last frame, and <code>EffectEngine</code> exposes no
-<code>last_frame</code>, so while a per-light effect runs the
-preview reports <code>idle</code> with all devices
-<code>null</code>. Do not read that as "lights off" — render it as
-"unknown / effect running". The lights themselves are doing exactly
-what the effect says.</p>
+<p>Fixed in v1.0.0: the preview now reads the effect engine's last
+frame, so while a per-light candle/fireplace effect runs the preview
+shows the effect's colours instead of <code>idle</code>. If you still
+see <code>idle</code> with all devices <code>null</code> while an
+effect runs, you are on an older version — check the footer version
+against <code>GET /api/status</code> and upgrade
+(<code>git pull &amp;&amp; docker compose up --build -d</code>).</p>
 
 <h2>Containers won't start</h2>
 <p>Check <code>docker compose logs</code>. Host networking is
@@ -178,8 +178,7 @@ host is already listening.</p>
 <h2>UI looks stale after an upgrade</h2>
 <p>Hard-refresh the page. The service worker caches the app shell
 and picks the new version up on the next load; a stale tab can keep
-showing the old UI. Check the footer version (shown there once the
-Sprint 5 release patch lands) against
+showing the old UI. Check the footer version against
 <code>GET /api/status</code>'s <code>version</code> field — if they
 disagree, you are looking at a cached page.</p>
 

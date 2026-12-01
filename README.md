@@ -1,21 +1,30 @@
-# Govee Hue — LAN Light Control
+# Govee LAN Bridge — v1.0.0
 
-A Philips Hue-style web interface for Govee lights, driven over the
+A Philips Hue-style web controller for Govee lights, driven over the
 **Govee LAN API** (local UDP — no cloud round-trip, no rate limits,
 no account needed). Dynamic scenes and beat-driven light shows run in
 a server-side engine, so they keep playing even with the browser tab
-closed.
+closed. Build a show on a beat-grid timeline, chain sequences into a
+show that loops, schedule it to start at sunset, and hand visitors a
+read-only link to watch it.
 
-This is a **Docker-only** project: the bridge and Music Assistant run
-as two containers on a Linux host (an Ubuntu Server VM, or a
-Raspberry Pi) on the same network as your lights. There is no
-installer, no desktop app, no other way to run it — Docker is the
-deployment.
+**Docker-only.** The bridge and Music Assistant run as two containers
+on a Linux host (an Ubuntu Server VM, or a Raspberry Pi) on the same
+network as your lights. There is no installer, no desktop app, no
+other way to run it — Docker is the deployment.
+
+**Docs:** the full guide is served by the bridge itself at
+`http://<host>:8055/docs/` (also readable as plain files in
+`docs/site/` — Home, Setup, First show, Troubleshooting). New to
+Docker or the command line? Start with the step-by-step
+[novice setup guide](docs/novice-setup-guide.md), then come back
+here. [CHANGELOG.md](CHANGELOG.md) lists what landed in each
+release.
 
 ## Screenshots
 
-The web UI, dark theme, Hue-style cards. Scenes keep running on the
-bridge, so the tab can be closed while a show plays.
+The web UI, dark theme, Hue-style cards. Scenes and shows keep
+running on the bridge, so the tab can be closed while a show plays.
 
 ![Lights and the Halloween scene gallery](screenshots/01-lights-and-halloween.png)
 
@@ -34,7 +43,29 @@ Ocean Breeze.*
 
 *Haunted Mansion playing: the active card is highlighted with a Stop
 button, and the now-playing bar at the bottom gives live speed
-control and stop.*
+control, beat-lock status, and the fps / send-latency readout.*
+
+![Sequences timeline editor](screenshots/04-sequences-timeline.png)
+
+*The Sequences timeline editor: one track per zone on a beat grid,
+steps with pattern and palette pickers, and a playhead preview.*
+
+![Show Control dashboard](screenshots/05-show-control.png)
+
+*Show Control, the show-night dashboard: now-playing, up-next,
+lights online, show state, and big start/stop on one phone-first
+screen.*
+
+![Layout editor](screenshots/06-layout-editor.png)
+
+*The 2D layout editor: house and yard outline with zone regions —
+drag a light into a region to join that zone.*
+
+![Music sync](screenshots/07-music-sync.png)
+
+*Music sync: now-playing from Music Assistant, beat lock and BPM,
+pattern picker, and auto-choreography to turn any playlist into a
+show.*
 
 ## Features
 
@@ -44,7 +75,12 @@ control and stop.*
   - 🎃 Halloween: Haunted Mansion, Jack-o'-Lantern, Witch's Brew, Blood Moon, Phantom Chase
   - 🎄 Christmas: Classic Christmas, Winter Wonderland, Candy Cane, Northern Lights, Golden Noël
   - ✨ Everyday: Sunset Glow, Ocean Breeze
-- **Now-playing bar** — live speed control (0.2–2.0×) while a scene runs
+- **Visual scene builder** — build your own scenes from palettes
+  and patterns with a live canvas preview; custom scenes are full
+  CRUD, built-ins stay read-only
+- **Now-playing bar** — live speed control (0.2–2.0×) while a scene
+  runs, plus beat-lock status and, during music sync, the live
+  frame rate and send latency
 - **Per-light effects** — 🕯️ Candle (soft warm flicker) and 🔥 Fireplace
   (ember reds with bright flares), Hue-style: apply to a single light
   from its card and it loops on the bridge until you change that light
@@ -57,10 +93,69 @@ control and stop.*
 - **Music sync** — beat-driven light shows (pulse, chase, strobe,
   flashes, buildup) from Music Assistant (Spotify + local files;
   Plex as backup). The bridge analyses the audio itself for the
-  beat — neither Spotify nor Music Assistant exposes tempo data
+  beat — neither Spotify nor Music Assistant exposes tempo data.
+  Frame rate is adaptive, 15–30 fps, stepping up only while frames
+  finish well inside budget, with the live fps and per-light send
+  latency shown in the now-playing bar.
 - **Presets** — tie a playlist to a scene and pattern, with tags and
-  favourites; one tap starts the playlist and the light show together
+  favourites; one tap starts the playlist and the light show together.
+  Patterns can chain as ordered `{pattern, bars}` steps.
+- **Sequences & shows** — a sequence is a timeline document: tracks
+  (one per room, zone, or all lights) with steps naming a start bar,
+  duration, pattern, palette, speed and intensity. A show is an
+  ordered playlist of sequences (plus songs, when Music Assistant
+  is connected) that loops. Both support tags, favourites,
+  duplication and export/import — including importing a sequence
+  from a URL. 17 patterns in total, listed by `GET /api/patterns`.
+- **Transitions** — `crossfade` (1–4 beats) or `cut` between scenes,
+  sequences, presets and shows, so nothing jumps mid-song
+- **Per-zone choreography** — zone offsets (delay in beats),
+  mirroring, and call-and-response between zones
+- **Scheduler & show states** — calendar entries start and stop
+  shows on fixed times or at sunset (computed locally from
+  latitude/longitude, no external service), with recurring rules,
+  per-day overrides and blackout dates. The house is always in one
+  state — `off` / `attract` / `show`: attract is a gentle slow
+  fade, off settles to a calm static scene, never dark. A manual
+  stop holds the schedule until the next start.
+- **Auto-choreography** — when no sequence exists for a song, the
+  engine picks patterns from the track's analysed energy curve
+  (verse → pulse, chorus → chase, drop → flashes, strobe only when
+  opted in), switching at bar boundaries
+- **Live audio tap** — true beat lock for streams: a player on the
+  analysis host writes raw PCM to a pipe or TCP socket and the
+  bridge locks its beat clock to the measured onsets
+- **Plexamp direct following** — start Plexamp and the lights
+  follow within seconds, stop and they settle (off by default)
+- **Emergency stop** — one tap halts every engine and lands a calm
+  static warm-gold frame within a second, and disarms the
+  scheduler until re-armed
+- **2D layout editor** — draw the house and yard outline and zone
+  regions, drag lights onto it; a light's zone follows where it is
+  placed, and a light outside every region is unzoned, never lost
+- **Live preview** — a read-only, frame-for-frame snapshot of
+  exactly what the bridge is sending to the lights (`GET
+  /api/preview`); it never drives the lights, and since v1.0.0 it
+  shows per-light candle/fireplace colours too
+- **Show-night dashboard (Show Control)** — now-playing, up-next,
+  lights online, show state and big start/stop on one dark-first
+  phone screen
+- **Guest view (`/guest`)** — a read-only page for visitors: what
+  is playing, the schedule, the show state, and a row of light
+  dots. No buttons, inputs or forms; public by link on the home
+  network. Share it from the dashboard's "Share guest link" button.
+- **Holiday content packs** — curated, tested sequence + preset
+  packs ship in the repo under `content/` (and in the Docker
+  image): `christmas/`, `halloween/` and `july4th/`, 4 sequences
+  and 2 presets each (12 sequences total).
+  Every pack sequence targets `"all"` lights, so it loads and plays
+  on any setup with no edits.
+- **Accessibility** — labels on every control, aria-labels, a
+  reduced-motion toggle, a strobe confirmation before a strobe
+  preset plays, keyboard navigation
 - **PWA** — installable home-screen app, no App Store, no native build
+- **Docs site** — the guides in `docs/site/` are served by the
+  bridge at `/docs` (see [Docs](#docs) below)
 
 ## Quickstart
 
@@ -74,6 +169,10 @@ control and stop.*
   networking, so this stack cannot run there.
 - **LAN Control enabled on each light** in the Govee Home app:
   device → settings gear → LAN Control → on.
+- If you have never used Docker before, follow the
+  [novice setup guide](docs/novice-setup-guide.md) — it walks
+  through installing Docker, cloning the repo, and the first run
+  step by step.
 
 ### Run it
 
@@ -105,9 +204,10 @@ That starts Music Assistant (`:8095`) and the bridge (`:8055`),
 both host-networked. Open the UI at `http://<host>:8055/` from any
 browser or phone on the same network.
 
-Rooms, zones, presets, Spotify tokens and the audio-analysis cache
-live in `./data` (mounted volume), so rebuilds never wipe them.
-Music Assistant's own data lives in `./ma-data`.
+Rooms, zones, presets, sequences, shows, layout, Spotify tokens
+and the audio-analysis cache live in `./data` (mounted volume), so
+rebuilds never wipe them. Music Assistant's own data lives in
+`./ma-data`.
 
 ## Upgrading
 
@@ -121,7 +221,31 @@ layout and tokens live in `./data` (a mounted volume, not part of
 the image), so a rebuild never wipes them. The Docker build itself
 is covered by the deployment steps above. If the UI looks stale
 after an upgrade, hard-refresh the page — the service worker caches
-the app shell and picks the new version up on the next load.
+the app shell and picks the new version up on the next load. The
+running version is in the UI footer and in `GET /api/status`
+(`"version"`, currently `1.0.0`).
+
+## Docs
+
+The docs site lives in `docs/site/` and is served by the bridge at
+`/docs` (for example `http://<host>:8055/docs/setup.html`) — no
+build step, no server needed; the same files open directly from
+disk.
+
+- [Setup](docs/site/setup.html) — prerequisites, Docker Compose,
+  first run, adding lights, Music Assistant, Plexamp, the live
+  audio tap, scheduler location, configuration reference
+- [First show in an evening](docs/site/first-show.html) — from zero
+  to a working scheduled show in about two hours
+- [Troubleshooting](docs/site/troubleshooting.html) — lights not
+  found, beat never locks, scheduler not firing, emergency stop,
+  logs
+- [Novice setup guide](docs/novice-setup-guide.md) — Docker and
+  first run from scratch, for readers new to the command line
+- [Music-sync design doc](docs/music-sync-design.md) —
+  architecture, the beat clock, the live audio tap, presets
+- [Sprint plan](docs/sprint-plan.md) — where the project has been
+  and where it is heading
 
 ## Configuration
 
@@ -140,7 +264,7 @@ All configuration is environment variables on the bridge service in
 
 | Port | Service |
 |---|---|
-| `8055` | Govee LAN Bridge (web UI + API) |
+| `8055` | Govee LAN Bridge (web UI + API + docs at `/docs`) |
 | `8095` | Music Assistant (web UI + websocket) |
 
 ## Music library setup (Music Assistant)
@@ -179,10 +303,16 @@ for music sync — Music Assistant handles Spotify auth itself.
   engines, with the same hand-off rules. It reads now-playing from
   Music Assistant over a websocket, works the beat out with its own
   analysis (pre-analysed local files, or a BPM fallback for
-  streams), and drives pulse/chase/strobe/flashes/buildup at up to
-  ~15 fps, pre-triggering beats by the measured send latency so the
-  light lands on the beat. With no beat lock it falls back to a slow
-  ambient fade — the lights never freeze or go dark.
+  streams), and drives pulse/chase/strobe/flashes/buildup,
+  pre-triggering beats by the measured send latency so the light
+  lands on the beat. Frame rate is adaptive (15–30 fps): the cap
+  starts at the historical 15 fps floor and steps up only while
+  frames consistently finish well inside budget, stepping back down
+  fast on any overrun — a single light on a slow link behaves
+  exactly as before. The now-playing bar shows the live fps and
+  send latency in milliseconds while sync runs. With no beat lock
+  it falls back to a slow ambient fade — the lights never freeze or
+  go dark.
 
 ## Music sync (Music Assistant)
 
@@ -220,24 +350,31 @@ audio-analysis API to new apps in November 2024).
   otherwise chase) — switching patterns at bar boundaries. With no
   analysis it falls back to verse/chorus alternation on 8-bar
   blocks. See `auto_choreo.py`.
-- **Scheduler + show states** (Sprint 3): calendar entries
+- **Scheduler + show states**: calendar entries
   (`/api/schedule`) start/stop shows on fixed times or sunset
-  (computed locally from latitude/longitude, no external service),
-  with recurring rules, per-day overrides, and blackout dates; a
-  manual stop holds the schedule until the next start. The house is
-  always in one state — `off` / `attract` / `show` (`/api/show-state`)
-  — attract is a gentle slow fade, off settles to a calm static
-  scene, never dark. **Emergency stop** (`POST /api/emergency-stop`)
-  halts every engine and lands the calm frame within a second, and
-  disarms the scheduler until re-armed (`POST /api/schedule/enable`).
-  See `scheduler.py`, `show_state.py`, `emergency.py`.
+  (computed locally from latitude/longitude, no external service —
+  defaults are Purcellville, VA, `39.13235, -77.70795,
+  America/New_York`, stored under `"config"` in
+  `data/schedule.json`; edit those three values if your house is
+  elsewhere), with recurring rules, per-day overrides, and blackout
+  dates; a manual stop holds the schedule until the next start. The
+  house is always in one state — `off` / `attract` / `show`
+  (`/api/show-state`) — attract is a gentle slow fade, off settles
+  to a calm static scene, never dark. **Emergency stop** (`POST
+  /api/emergency-stop`) halts every engine and lands the calm frame
+  within a second, and disarms the scheduler until re-armed (`POST
+  /api/schedule/enable`). See `scheduler.py`, `show_state.py`,
+  `emergency.py`. If the container image lacks tzdata, the
+  scheduler falls back to the container's local zone, then UTC —
+  check `GET /api/schedule/next` and confirm the times look right
+  for your timezone.
 - **Plex** works two ways: as a provider inside Music Assistant
   (preferred — behaves like any other source), or Plexamp playing
   directly, which the bridge follows via Plex sessions
   (`GET /api/plexamp/status`, `POST /api/plexamp/config`; config in
   `data/plexamp.json` or `PLEX_URL`/`PLEX_TOKEN`, off by default).
   See `plexamp.py`.
-- **Layout, preview & scene builder** (Sprint 4): a 2D layout
+- **Layout, preview & scene builder**: a 2D layout
   (`/api/layout`, `data/layout.json`) holds the house/yard outline,
   zone regions, and light positions — dragging a light into a region
   joins that zone; outside every region it is unzoned, never lost.
@@ -286,13 +423,17 @@ export/import, like presets.
 Endpoints: `GET/POST /api/sequences` (list with `?tag=&favorite=`,
 create), `GET /api/sequences/tags`, `GET/PUT/DELETE
 /api/sequences/<id>`, `POST /api/sequences/<id>/favorite`,
-`/duplicate`, `/play`, `/export`, `POST /api/sequences/import`,
-`POST /api/sequences/stop`, `GET /api/sequences/status`, and the
-same shape under `/api/shows` (`/start`, `/stop`, `/status` per
-show plus `POST /api/shows/stop` and `GET /api/shows/status`).
-`GET /api/patterns` lists every pattern with its description and
-whether it flashes or is beat-driven. `GET /api/status` reports the
-sequence engine and show runner under `sequences` and `shows`.
+`/duplicate`, `/play`, `/stop`, `GET /api/sequences/<id>/export`,
+`POST /api/sequences/import`, `POST /api/sequences/stop`, `GET
+/api/sequences/status`, and the same shape under `/api/shows`
+(`GET/PUT/DELETE /api/shows/<id>`, `/start`, `/stop` per show plus
+`POST /api/shows/stop` and `GET /api/shows/status`,
+`/api/shows/<id>/status`). `GET /api/patterns` lists every pattern
+with its description and whether it flashes or is beat-driven.
+`GET /api/status` reports the sequence engine and show runner under
+`sequences` and `shows`. Playing a sequence defaults to looping
+(`{"loop": true}`); pass `"loop": false` for one pass, and
+`"bpm_override"` to force a tempo.
 
 **Importing a sequence from a URL.** `POST /api/sequences/import-url`
 with `{"url": "<https URL>"}` fetches a sequence JSON document — a
@@ -328,6 +469,13 @@ behaves like a cut. An invalid type or beat count is a 400. Only
 one thing ever drives the lights: starting or changing anything
 stops the scene, music sync, sequence and show engines first.
 
+**Patterns (17).** Scene patterns: `fade`, `chase`, `flicker`,
+`sparkle`, `pulse`. Music-sync patterns: `pulse`, `chase`, `strobe`,
+`flashes`, `buildup`. Added in Sprint 2: `meteor`, `comet`,
+`twinkle`, `rainbow`, `snowfall`, `fire`, `lightning`, `wipe`,
+`breathing`. Flashing patterns (`strobe`, `flashes`, `lightning`)
+are the only ones that can flash; see Strobe safety below.
+
 ## Strobe safety
 
 Strobing carries a real photosensitivity risk, so the engine enforces
@@ -336,12 +484,20 @@ default), the flash rate is capped at **4 Hz by default** and **8 Hz
 hard** no matter how fast the track is (the engine flashes on every
 Nth beat), and strobe auto-disables the moment beat lock is lost.
 The UI labels strobe presets with a warning and shows the effective
-flash rate before it starts.
+flash rate before it starts. Imported sequences that strobe need the
+same explicit opt-in (`"allow_strobe": true`).
 
 ## API quick reference
 
+Every route below was checked against `bridge.py`. Paths use
+`<id>` for a device, room, zone, scene, preset, sequence, show, or
+schedule-entry id as noted.
+
 | Method | Endpoint | Purpose |
 |---|---|---|
+| GET | `/` | web UI |
+| GET | `/guest` | read-only guest page (no auth, no controls — public by link) |
+| GET | `/docs`, `/docs/<page>` | docs site (`.html` pages under `docs/site/`) |
 | GET | `/api/devices` | list discovered lights |
 | POST | `/api/devices/rescan` | re-run multicast discovery |
 | POST | `/api/devices/add` | manually add by IP `{"ip","name"}` |
@@ -351,13 +507,20 @@ flash rate before it starts.
 | POST | `/api/devices/<id>/color-temp` | `{"kelvin": 2000-9000}` |
 | POST | `/api/devices/<id>/effect` | `{"effect": "candle"/"fireplace"/null}` |
 | GET | `/api/scenes` | list scenes with palettes |
+| POST | `/api/scenes` | create a custom scene (201; 400 on bad pattern/palette/speed) |
 | POST | `/api/scenes/start` | `{"scene": id, "devices"?: [...], "speed"?: 0.2-2.0, "transition"?: {"type": "crossfade"/"cut", "beats": 1-4}}` |
 | POST | `/api/scenes/stop` | stop the running scene |
-| GET | `/api/status` | bridge + engine status |
+| PUT/DELETE | `/api/scenes/<id>` | update / delete a custom scene (404 for built-ins) |
+| GET | `/api/status` | bridge + engine status, including `"version"` |
+| GET | `/api/preview` | live preview frame `{devices, source, frame_id}` (read-only) |
+| POST | `/api/emergency-stop` | halt every engine, land a calm static frame, disarm the scheduler |
 | GET/POST | `/api/rooms`, `/api/zones` | list / create room or zone |
 | PUT/DELETE | `/api/rooms/<id>`, `/api/zones/<id>` | update / delete room or zone |
 | POST | `/api/rooms/<id>/power`, `/brightness`, `/color`, `/color-temp`, `/scene` | group fan-out |
 | POST | `/api/zones/<id>/power`, `/brightness`, `/color`, `/color-temp`, `/scene` | group fan-out |
+| GET/PUT | `/api/layout` | whole layout document (outline, regions, light positions) |
+| POST | `/api/layout/lights/<id>/place` | place a light `{"x", "y"}` → zone it lands in (or `null`) |
+| GET | `/api/layout/zones` | zones with their regions attached |
 | GET | `/api/spotify/status` | configured/linked + redirect URI to register |
 | GET | `/api/spotify/login`, `/api/spotify/callback` | Spotify OAuth (auth-code flow) |
 | POST | `/api/spotify/disconnect` | unlink Spotify (also stops sync) |
@@ -368,41 +531,36 @@ flash rate before it starts.
 | GET | `/api/music/status` | Music Assistant connection + now-playing + beat clock |
 | GET | `/api/music/players`, `/api/music/playlists` | MA players / playlists |
 | POST | `/api/music/play` | `{"player_id", "uri", "name"}` start playback on an MA player |
-| POST | `/api/music-sync/start` | `{"pattern", "target_type", "target_id", "params", "palette", "transition"?}` start a beat-driven show |
-| POST | `/api/music-sync/stop` | stop music sync |
-| GET | `/api/music-sync/status` | music sync state + beat lock + flash rate |
-| POST | `/api/music-sync/auto` | `{"target_type", "target_id", "palette", "strobe_allowed", "track"?}` (or a single `"target": "all" / "room:<id>" / "zone:<id>"`) start auto-choreography for the current MA track (503 when nothing is playing and no fallback is possible) |
-| GET | `/api/music-sync/auto/status` | auto-choreographer state: active, current/next segment, track |
-| GET/POST | `/api/schedule` | list / create schedule entries (fixed time or sunset, recurring, overrides, blackouts) |
-| GET/PUT/DELETE | `/api/schedule/<id>` | get / update / delete one entry |
-| GET | `/api/schedule/next` | next start/stop + entry name, disarmed flag, manual hold |
-| POST | `/api/schedule/enable`, `/api/schedule/disable` | re-arm (clears disarm + hold) / disarm the scheduler |
-| GET/POST | `/api/show-state` | get / set the house state (`off` / `attract` / `show`; 400 on illegal transition) |
-| POST | `/api/emergency-stop` | halt every engine, land a calm static frame, disarm the scheduler |
-| GET | `/guest` | read-only guest page (no auth, no controls — public by link) |
-| GET/PUT | `/api/layout` | whole layout document (outline, regions, light positions) |
-| POST | `/api/layout/lights/<id>/place` | place a light `{"x", "y"}` → zone it lands in (or `null`) |
-| GET | `/api/layout/zones` | zones with their regions attached |
-| GET | `/api/preview` | live preview frame `{devices, source, frame_id}` (read-only) |
-| POST | `/api/scenes` | create a custom scene (201; 400 on bad pattern/palette/speed) |
-| PUT/DELETE | `/api/scenes/<id>` | update / delete a custom scene (404 for built-ins) |
-| GET/POST | `/api/plexamp/status`, `/api/plexamp/config` | Plexamp direct-follow status / config (`server_url`, `token`, `player_name`, `enabled`; token never echoed back) |
 | POST | `/api/music/analyze` | `{"path"}` analyse one local file (aubio) |
 | POST/GET | `/api/music/scan` | start / check a library analysis scan `{"root"}` |
+| GET | `/api/plexamp/status` | Plexamp direct-follow status |
+| POST | `/api/plexamp/config` | Plexamp config (`server_url`, `token`, `player_name`, `enabled`; token never echoed back) |
+| POST | `/api/music-sync/start` | `{"pattern", "target_type", "target_id", "params", "palette", "transition"?}` start a beat-driven show |
+| POST | `/api/music-sync/stop` | stop music sync |
+| GET | `/api/music-sync/status` | music sync state + beat lock + flash rate + fps / latency |
+| POST | `/api/music-sync/auto` | `{"target_type", "target_id", "palette", "strobe_allowed", "track"?}` (or a single `"target": "all" / "room:<id>" / "zone:<id>"`) start auto-choreography for the current MA track (503 when nothing is playing and no fallback is possible) |
+| GET | `/api/music-sync/auto/status` | auto-choreographer state: active, current/next segment, track |
 | GET/POST | `/api/presets`, `/api/presets/tags` | list (filter `?tag=&favorite=`), create, all tags |
 | PUT/DELETE | `/api/presets/<id>` | update / delete a preset |
 | POST | `/api/presets/<id>/favorite`, `/api/presets/<id>/play` | favourite toggle / start playlist + show |
 | GET/POST | `/api/sequences`, `/api/sequences/tags` | list (filter `?tag=&favorite=`), create, all tags |
 | GET/PUT/DELETE | `/api/sequences/<id>` | get / update / delete a sequence |
-| POST | `/api/sequences/<id>/favorite`, `/duplicate`, `/play`, `/export`, `/stop` | favourite / duplicate / play `{"transition", "loop", "bpm_override"}` / export JSON / stop that sequence (404 if unknown) |
-| POST | `/api/sequences/import`, `/api/sequences/stop` | import a sequence JSON / stop the running sequence |
+| POST | `/api/sequences/<id>/favorite`, `/duplicate`, `/play`, `/stop` | favourite / duplicate / play `{"transition", "loop", "bpm_override"}` / stop that sequence (404 if unknown) |
+| GET | `/api/sequences/<id>/export` | export one sequence as JSON |
+| POST | `/api/sequences/import` | import a sequence JSON |
 | POST | `/api/sequences/import-url` | import a sequence from an HTTPS URL `{"url", "allow_strobe"?}` (201; 400 on fetch / validation / strobe-opt-in errors) |
+| POST | `/api/sequences/stop` | stop the running sequence |
 | GET | `/api/sequences/status`, `/api/patterns` | sequence engine state / all patterns with flags |
 | GET/POST | `/api/shows` | list (filter `?tag=&favorite=`), create |
 | GET/PUT/DELETE | `/api/shows/<id>` | get / update / delete a show |
 | POST | `/api/shows/<id>/start`, `/stop` | start `{"transition"}` / stop one show |
 | POST | `/api/shows/stop` | stop the running show |
 | GET | `/api/shows/status`, `/api/shows/<id>/status` | show runner state (whole / per show) |
+| GET/POST | `/api/schedule` | list / create schedule entries (fixed time or sunset, recurring, overrides, blackouts) |
+| GET | `/api/schedule/next` | next start/stop + entry name, disarmed flag, manual hold |
+| GET/PUT/DELETE | `/api/schedule/<id>` | get / update / delete one entry |
+| POST | `/api/schedule/enable`, `/api/schedule/disable` | re-arm (clears disarm + hold) / disarm the scheduler |
+| GET/POST | `/api/show-state` | get / set the house state (`off` / `attract` / `show`; 400 on illegal transition) |
 
 ## Rooms and zones
 
@@ -412,6 +570,8 @@ combination of rooms and zones — overlap is allowed and nothing is
 excluded. Deleting a room or zone never deletes lights. Group controls
 (power, brightness, colour, colour-temp, scene) fan out to every member
 light, and stop any running scene first, exactly like a manual change.
+Placing a light on the 2D layout (`/api/layout`) joins the zone of
+the region it lands in.
 
 ## Spotify sync, direct (legacy fallback)
 
@@ -482,9 +642,22 @@ put Tailscale HTTPS (`tailscale serve`) in front of the bridge.
 - **Strobe never fires** — strobe is opt-in per preset and
   auto-disables without beat lock. Check the preset's strobe setting
   and the beat-lock state in `/api/music-sync/status`.
+- **Scheduler not firing** — check `GET /api/schedule/next`: the
+  emergency stop disarms the scheduler until re-armed (`POST
+  /api/schedule/enable`); a manual stop holds it until the next
+  scheduled start; sunset times come from the latitude/longitude/
+  timezone in `data/schedule.json`; blackout dates and date ranges
+  can also suppress an entry.
 - **Containers won't start** — check `docker compose logs`. Host
   networking is required; if the host's Docker cannot do host
   networking, this stack cannot run there.
+- **UI looks stale after an upgrade** — hard-refresh the page. The
+  service worker caches the app shell; check the footer version
+  against `GET /api/status`'s `"version"` field — if they disagree,
+  you are looking at a cached page.
+
+Full troubleshooting guide: [docs/site/troubleshooting.html](docs/site/troubleshooting.html)
+(or `http://<host>:8055/docs/troubleshooting.html` once running).
 
 ## Project structure
 
@@ -492,17 +665,39 @@ put Tailscale HTTPS (`tailscale serve`) in front of the bridge.
 .
 ├── bridge.py            # Flask app: HTTP <-> Govee LAN, scene/effect/
 │                        # music-sync engines, rooms/zones, presets, Spotify
-├── ma_client.py         # Music Assistant websocket client
-├── music_sync.py        # MusicSyncEngine: pulse/chase/strobe/flashes/buildup
-├── auto_choreo.py       # AutoChoreographer: energy-curve -> pattern plan
+├── version.py           # VERSION = "1.0.0" (in GET /api/status + UI footer)
+├── patterns.py          # 17 patterns: scene + music-sync + Sprint 2 set
+├── sequences.py         # SequencesStore (data/sequences/<id>.json)
+├── sequence_engine.py   # SequenceEngine: timeline playback
+├── sequence_sharing.py  # import-url fetch + validation + strobe opt-in
+├── shows.py             # ShowsStore + ShowRunner (data/shows.json)
+├── scheduler.py         # ScheduleStore + Scheduler (sunset math, data/schedule.json)
+├── show_state.py        # off / attract / show house state machine
+├── emergency.py         # emergency stop: halt all engines, calm frame, disarm
+├── layout.py            # LayoutStore (data/layout.json)
+├── preview.py           # Previewer: frame-for-frame colour snapshot
+├── custom_scenes.py     # CustomScenesStore (built-ins stay read-only)
 ├── presets.py           # Preset store (data/presets.json)
+├── plexamp.py           # Plexamp direct-follow client (data/plexamp.json)
+├── auto_choreo.py       # AutoChoreographer: energy-curve -> pattern plan
+├── transitions.py       # crossfade / cut transitions
+├── ma_client.py         # Music Assistant websocket client
+├── music_sync.py        # MusicSyncEngine: pulse/chase/strobe/flashes/buildup,
+│                        # adaptive 15-30 fps, latency readout
 ├── audio/
 │   ├── beatclock.py     # aubio pre-analysis + BPM-fallback beat clock
-│   └── live_tap.py      # Live audio tap (Option B): PCM pipe/TCP + onsets
-├── static/              # Web UI + PWA (manifest, service worker, icons)
+│   └── live_tap.py      # Live audio tap: PCM pipe/TCP + onsets
+├── static/              # Web UI + PWA (manifest, service worker, icons) + guest.html
+├── content/             # Holiday packs: christmas/, halloween/, july4th/
+│                        # (4 sequences + 2 presets each)
 ├── docs/
-│   └── music-sync-design.md   # Design doc: Docker + Music Assistant + presets
-├── HUE-UX-DEV-PLAN.md   # Original UX research plan (Hue app analysis)
+│   ├── site/            # Docs site (served at /docs): index, setup,
+│   │                    # first-show, troubleshooting
+│   ├── music-sync-design.md   # Design doc: Docker + Music Assistant + presets
+│   ├── sprint-plan.md         # Sprint plan (Sprints 2-5 done)
+│   └── novice-setup-guide.md  # First-run guide for Docker newcomers
+├── tests/               # 480 tests (stdlib unittest)
+├── CHANGELOG.md         # What landed in each release
 ├── Dockerfile           # Bridge image (python:3.12-slim + libsndfile for aubio)
 ├── docker-compose.yml   # Bridge + Music Assistant stack (host networking)
 ├── requirements.txt     # flask, websocket-client, numpy, aubio
@@ -521,8 +716,10 @@ weakened.
 
 ## Notes
 
-- Scenes are defined in the `SCENES` list at the top of `bridge.py` —
-  add your own by copying the pattern (palette + animation + speed).
+- Built-in scenes are defined in the `SCENES` list at the top of
+  `bridge.py` — add your own by copying the pattern (palette +
+  animation + speed), or build one in the UI's scene builder, which
+  saves it as a custom scene.
 - The Permanent Lights Pro is RGBIC (segmented); the LAN API addresses
   the whole fixture as one zone, so chase effects run across fixtures
   rather than within one strip.

@@ -38,7 +38,8 @@ footer{margin-top:3em;border-top:1px solid #ccc;padding-top:10px;color:#666;font
 <a href="index.html">Home</a>
 <a href="setup.html">Setup</a>
 <a href="first-show.html">First show</a>
-<a href="troubleshooting.html">Troubleshooting</a></nav>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="../novice-setup-guide.md">Novice setup guide</a></nav>
 
 <h1>Govee LAN Bridge</h1>
 <p>A local web controller for Govee lights, driven over the
@@ -74,7 +75,8 @@ a light can belong to any combination of rooms and zones, nothing is
 excluded. Group power, brightness, colour, colour-temp and scene fan
 out to every member light.</li>
 <li><strong>Music sync</strong> — beat-driven pulse, chase, strobe,
-flashes and buildup from Music Assistant, at up to ~15 fps. Local
+flashes and buildup from Music Assistant, at an adaptive 15–30 fps.
+Local
 files are pre-analysed for tempo and beat grid; streams use a BPM
 fallback, or a live audio tap for true beat lock.</li>
 <li><strong>Presets</strong> — tie a playlist to a light show (scene +
@@ -144,8 +146,7 @@ scale &amp; share).</li>
 </ul>
 
 <footer>Govee LAN Bridge v1.0.0 · MIT licence · Docs readable as
-plain files — no build step, no server needed. Once the bridge has
-the <code>/docs</code> route (Sprint 5 patch), these same pages are
-also served at <code>http://&lt;host&gt;:8055/docs/</code>.</footer>
+plain files — no build step, no server needed. These same pages are
+also served by the bridge at <code>http://&lt;host&gt;:8055/docs/</code>.</footer>
 </body>
 </html>
