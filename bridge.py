@@ -39,6 +39,15 @@ from audio.beatclock import BeatClock
 from music_sync import MusicSyncEngine, PATTERNS
 from presets import PresetsStore
 
+# Sprint 2 (Choreography): sequences, shows, transitions and the
+# pattern library are core modules — a missing one must fail loudly
+# at startup, never silently degrade.
+from sequences import SequencesStore
+from sequence_engine import SequenceEngine
+from transitions import Crossfade
+from shows import ShowsStore, ShowRunner
+from patterns import PATTERN_DEFS, NEW_PATTERNS as NEW_SCENE_PATTERNS
+
 # Paths are plain source-tree paths: the app runs from source inside
 # its Docker container (see Dockerfile), and from source when run
 # directly for development.
@@ -296,13 +305,16 @@ class SceneEngine:
         self._devices = []            # device ids in play
         self._stop = threading.Event()
         self._thread = None
+        self._transition = None       # Crossfade in progress, or None
+        self._last_frame = {}         # device_id -> (r, g, b) last sent
 
-    def start(self, scene, device_ids, speed=None):
+    def start(self, scene, device_ids, speed=None, transition=None):
         self.stop()
         with self._lock:
             self._active = scene
             self._speed = float(speed) if speed else float(scene.get("speed", 0.5))
             self._devices = list(device_ids)
+            self._transition = transition
             self._stop.clear()
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
@@ -312,6 +324,13 @@ class SceneEngine:
             self._stop.set()
             self._active = None
             self._devices = []
+            self._transition = None
+
+    @property
+    def last_frame(self):
+        """Copy of the last frame sent ({device_id: (r, g, b)})."""
+        with self._lock:
+            return dict(self._last_frame)
 
     def status(self):
         with self._lock:
@@ -337,11 +356,25 @@ class SceneEngine:
         while not self._stop.is_set():
             with self._lock:
                 devices = list(self._devices)
+                transition = self._transition
             if not devices:
                 break
+            frame = {}
             for dev in devices:
                 ph = phases.get(dev, 0.0)
-                color = self._frame(pattern, palette, n, t + ph, speed)
+                frame[dev] = self._frame(pattern, palette, n, t + ph, speed)
+            if transition is not None:
+                try:
+                    frame = transition.blend(frame)
+                except Exception:
+                    pass
+                if getattr(transition, "done", False):
+                    with self._lock:
+                        if self._transition is transition:
+                            self._transition = None
+            with self._lock:
+                self._last_frame = dict(frame)
+            for dev, color in frame.items():
                 try:
                     self._send(dev, *color)
                 except Exception:
@@ -390,6 +423,10 @@ class SceneEngine:
             col = _lerp(palette[0], palette[1], s)
             dim = 0.45 + 0.55 * s
             return tuple(int(c * dim) for c in col)
+
+        if pattern in NEW_SCENE_PATTERNS:
+            from patterns import scene_frame
+            return scene_frame(pattern, palette, n, t, speed)
 
         # fallback: slow fade
         pos = (t * 0.5) % n
@@ -586,6 +623,8 @@ def api_effect(dev_id):
     if effect in EFFECTS:
         engine.stop()                 # scenes and effects never share the lights
         music_sync.stop()
+        sequence_engine.stop()
+        show_runner.stop()
         udp_send(dev["ip"], cmd_turn(1), timeout=0.8)
         effects.start(dev_id, effect)
         return jsonify({"ok": True, "effect": effect})
@@ -597,6 +636,8 @@ def api_effect(dev_id):
 def api_power(dev_id):
     engine.stop()
     music_sync.stop()
+    sequence_engine.stop()
+    show_runner.stop()
     effects.stop(dev_id)
     body = request.get_json(force=True)
     on = bool(body.get("on", True))
@@ -610,6 +651,8 @@ def api_power(dev_id):
 
 @app.route("/api/devices/<dev_id>/brightness", methods=["POST"])
 def api_brightness(dev_id):
+    sequence_engine.stop()
+    show_runner.stop()
     body = request.get_json(force=True)
     with devices_lock:
         dev = devices.get(dev_id)
@@ -623,6 +666,8 @@ def api_brightness(dev_id):
 def api_color(dev_id):
     engine.stop()
     music_sync.stop()
+    sequence_engine.stop()
+    show_runner.stop()
     effects.stop(dev_id)
     body = request.get_json(force=True)
     with devices_lock:
@@ -638,6 +683,8 @@ def api_color(dev_id):
 def api_color_temp(dev_id):
     engine.stop()
     music_sync.stop()
+    sequence_engine.stop()
+    show_runner.stop()
     effects.stop(dev_id)
     body = request.get_json(force=True)
     with devices_lock:
@@ -668,17 +715,22 @@ def api_scene_start():
     scene = next((s for s in SCENES if s["id"] == scene_id), None)
     if not scene:
         return jsonify({"error": "unknown scene"}), 404
+    transition, err = _parse_transition(body)
+    if err:
+        return jsonify({"error": err}), 400
     with devices_lock:
         dev_ids = body.get("devices") or list(devices.keys())
     effects.stop_all()                # scenes take over from any running effects
     music_sync.stop()
+    sequence_engine.stop()
+    show_runner.stop()
     # turn everything on first so the scene is visible
     for d in dev_ids:
         with devices_lock:
             dev = devices.get(d)
         if dev:
             udp_send(dev["ip"], cmd_turn(1), timeout=0.5)
-    engine.start(scene, dev_ids, body.get("speed"))
+    engine.start(scene, dev_ids, body.get("speed"), transition=transition)
     return jsonify({"ok": True, "scene": scene_id})
 
 
@@ -690,6 +742,7 @@ def api_scene_stop():
 
 @app.route("/api/status", methods=["GET"])
 def api_status():
+    _sync_show_runner()
     with devices_lock:
         count = len(devices)
     return jsonify({"devices": count, "scene": engine.status(),
@@ -698,7 +751,9 @@ def api_status():
                     "sync": sync_status_public(),
                     "music_sync": music_sync.status(),
                     "ma": ma_client.status(),
-                    "presets": len(presets_store.list())})
+                    "presets": len(presets_store.list()),
+                    "sequences": sequence_engine.status(),
+                    "shows": show_runner.status()})
 
 
 # ----------------------------------------------------------------------------
@@ -775,6 +830,137 @@ music_sync = MusicSyncEngine(send_color, beat_clock,
                             track_provider=_ma_now_playing)
 
 
+# ----------------------------------------------------------------------------
+# Sequences & shows (Sprint 2 — Choreography)
+# ----------------------------------------------------------------------------
+
+def _sequence_device_resolver(track):
+    """Device ids for one sequence track.
+
+    ``target_type`` "all" -> every known light; "room"/"zone" -> the
+    group's device ids (a missing group resolves to no lights);
+    anything else -> no lights. A track may also name its lights
+    directly with ``devices`` / ``device_ids``.
+    """
+    if not isinstance(track, dict):
+        return []
+    ttype = track.get("target_type") or track.get("type")
+    if ttype is None:
+        if isinstance(track.get("devices"), list):
+            return [d for d in track["devices"] if isinstance(d, str)]
+        if isinstance(track.get("device_ids"), list):
+            return [d for d in track["device_ids"] if isinstance(d, str)]
+        if track.get("room"):
+            ttype, tid = "room", track.get("room")
+        elif track.get("zone"):
+            ttype, tid = "zone", track.get("zone")
+        else:
+            return []
+        return _sequence_device_resolver({"target_type": ttype,
+                                          "target_id": tid})
+    if ttype == "all":
+        with devices_lock:
+            return list(devices.keys())
+    if ttype in ("room", "zone"):
+        tid = (track.get("target_id") or track.get("target")
+               or track.get("id") or track.get("room")
+               or track.get("zone") or "")
+        table = rooms if ttype == "room" else zones
+        g = table.get(tid)
+        if not g:
+            return []
+        return list(g.get("device_ids") or [])
+    return []
+
+
+sequences_store = SequencesStore(os.path.join(DATA_DIR, "sequences"))
+sequence_engine = SequenceEngine(send_color, beat_clock,
+                                 _sequence_device_resolver)
+shows_store = ShowsStore(os.path.join(DATA_DIR, "shows.json"))
+show_runner = ShowRunner(sequence_engine, sequences_store, shows_store,
+                         ma_client, beat_clock)
+
+
+def _engine_last_frame(engine_obj):
+    """Last sent frame of an engine ({device_id: (r, g, b)}), or {}."""
+    try:
+        frame = getattr(engine_obj, "last_frame", None)
+        if frame is None:
+            frame = getattr(engine_obj, "_last_frame", None)
+        if isinstance(frame, dict):
+            return dict(frame)
+    except Exception:
+        pass
+    return {}
+
+
+def _current_frame():
+    """Frame currently on the lights, from the running engine.
+
+    Checked in hand-off order: music sync, sequence engine, scene
+    engine. Only a running engine counts — a stopped engine's last
+    frame is stale.
+    """
+    try:
+        if music_sync.status().get("running"):
+            frame = _engine_last_frame(music_sync)
+            if frame:
+                return frame
+    except Exception:
+        pass
+    try:
+        if sequence_engine.status().get("running"):
+            frame = _engine_last_frame(sequence_engine)
+            if frame:
+                return frame
+    except Exception:
+        pass
+    try:
+        if engine.status().get("active"):
+            frame = _engine_last_frame(engine)
+            if frame:
+                return frame
+    except Exception:
+        pass
+    return {}
+
+
+def _parse_transition(body):
+    """Parse an optional ``"transition"`` request body field.
+
+    Returns ``(Crossfade | None, error | None)``. "cut" (or absent)
+    means no blending. "crossfade" blends from the frame currently
+    on the lights over 1–4 beats; with nothing running it behaves
+    like a cut. An invalid type or beat count is a 400 error.
+    """
+    body = body or {}
+    t = body.get("transition")
+    if not t:
+        return None, None
+    if not isinstance(t, dict):
+        return None, "transition must be an object"
+    ttype = t.get("type", "crossfade")
+    if ttype == "cut":
+        return None, None
+    if ttype != "crossfade":
+        return None, "transition type must be 'cut' or 'crossfade'"
+    beats = t.get("beats", 2)
+    try:
+        beats = int(beats)
+    except (TypeError, ValueError):
+        return None, "transition beats must be an integer between 1 and 4"
+    if beats < 1 or beats > 4:
+        return None, "transition beats must be between 1 and 4"
+    from_frame = _current_frame()
+    if not from_frame:
+        return None, None
+    try:
+        bpm = beat_clock.bpm
+    except Exception:
+        bpm = None
+    return Crossfade(from_frame, beats, bpm or 120), None
+
+
 def _clean_ids(ids):
     out = []
     for i in ids or []:
@@ -802,6 +988,8 @@ def _group_apply(g, body, action):
     members = _group_members(g["device_ids"])
     engine.stop()                 # manual group control stops any scene
     music_sync.stop()
+    sequence_engine.stop()
+    show_runner.stop()
     for d in members:
         effects.stop(d["id"])
     for d in members:
@@ -961,6 +1149,8 @@ def api_room_scene(gid):
     dev_ids = [d["id"] for d in _group_members(g["device_ids"])]
     effects.stop_all()
     music_sync.stop()
+    sequence_engine.stop()
+    show_runner.stop()
     for d in _group_members(g["device_ids"]):
         udp_send(d["ip"], cmd_turn(1), timeout=0.5)
     engine.start(scene, dev_ids, body.get("speed"))
@@ -1011,6 +1201,8 @@ def api_zone_scene(gid):
     dev_ids = [d["id"] for d in _group_members(g["device_ids"])]
     effects.stop_all()
     music_sync.stop()
+    sequence_engine.stop()
+    show_runner.stop()
     for d in _group_members(g["device_ids"]):
         udp_send(d["ip"], cmd_turn(1), timeout=0.5)
     engine.start(scene, dev_ids, body.get("speed"))
@@ -1407,6 +1599,8 @@ def api_sync_start():
     engine.stop()
     effects.stop_all()
     music_sync.stop()
+    sequence_engine.stop()
+    show_runner.stop()
     sync.start(target_type, target_id, body.get("intensity", "moderate"),
                body.get("palette_mode", "auto"),
                body.get("palette"), body.get("brightness", 100))
@@ -1508,6 +1702,9 @@ def api_music_sync_start():
             return jsonify({"error": "unknown target"}), 404
     elif target_type != "all":
         return jsonify({"error": "target_type must be room, zone or all"}), 400
+    transition, err = _parse_transition(body)
+    if err:
+        return jsonify({"error": err}), 400
     members = _resolve_target(target_type, target_id)
     palette = body.get("palette") or None
     if palette:
@@ -1525,12 +1722,15 @@ def api_music_sync_start():
     engine.stop()
     effects.stop_all()
     sync_stop()
+    sequence_engine.stop()
+    show_runner.stop()
     for d in members:
         udp_send(d["ip"], cmd_turn(1), timeout=0.5)
     music_sync.start(pattern, body.get("params") or {},
                      [d["id"] for d in members], palette,
                      preset_id=body.get("preset_id"),
-                     scene_id=body.get("scene_id"))
+                     scene_id=body.get("scene_id"),
+                     transition=transition)
     return jsonify({"ok": True, "pattern": pattern,
                     "members": len(members)})
 
@@ -1695,6 +1895,10 @@ def api_preset_play(pid):
     preset = presets_store.get(pid)
     if not preset:
         return jsonify({"error": "unknown preset"}), 404
+    body = request.get_json(force=True, silent=True) or {}
+    transition, err = _parse_transition(body)
+    if err:
+        return jsonify({"error": err}), 400
     warning = None
     playlist = preset.get("playlist") or {}
     uri = playlist.get("uri")
@@ -1710,6 +1914,8 @@ def api_preset_play(pid):
     engine.stop()
     effects.stop_all()
     sync_stop()
+    sequence_engine.stop()
+    show_runner.stop()
     for d in dev_ids:
         with devices_lock:
             dev = devices.get(d)
@@ -1720,11 +1926,317 @@ def api_preset_play(pid):
         params["bpm_override"] = preset["bpm_override"]
     music_sync.start(preset.get("pattern", "pulse"), params, dev_ids,
                      _preset_palette(preset), preset_id=pid,
-                     scene_id=preset.get("scene_id"))
+                     scene_id=preset.get("scene_id"),
+                     transition=transition)
     out = {"ok": True, "preset": pid, "members": len(dev_ids)}
     if warning:
         out["warning"] = warning
     return jsonify(out)
+
+
+# ----------------------------------------------------------------------------
+# Sequences & shows (Sprint 2 — Choreography)
+#
+# Sequences are timeline documents (one JSON file each in
+# data/sequences/); shows are ordered playlists of sequences + songs
+# (data/shows.json). Both follow the presets conventions: 400 on a
+# validation error, 404 on an unknown id, 201 on create.
+# ----------------------------------------------------------------------------
+
+@app.route("/api/sequences", methods=["GET"])
+def api_sequences_list():
+    tag = request.args.get("tag")
+    fav = request.args.get("favorite")
+    return jsonify(sequences_store.list(tag=tag, favorite=fav))
+
+
+@app.route("/api/sequences", methods=["POST"])
+def api_sequences_create():
+    seq, err = sequences_store.create(request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(seq), 201
+
+
+@app.route("/api/sequences/tags", methods=["GET"])
+def api_sequences_tags():
+    return jsonify(sequences_store.tags())
+
+
+@app.route("/api/sequences/<sid>", methods=["GET"])
+def api_sequences_get(sid):
+    seq = sequences_store.get(sid)
+    if not seq:
+        return jsonify({"error": "unknown sequence"}), 404
+    return jsonify(seq)
+
+
+@app.route("/api/sequences/<sid>", methods=["PUT"])
+def api_sequences_update(sid):
+    seq, err = sequences_store.update(sid, request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), \
+            404 if err and "unknown" in err else 400
+    return jsonify(seq)
+
+
+@app.route("/api/sequences/<sid>", methods=["DELETE"])
+def api_sequences_delete(sid):
+    if not sequences_store.delete(sid):
+        return jsonify({"error": "unknown sequence"}), 404
+    return jsonify({"ok": True})
+
+
+@app.route("/api/sequences/<sid>/favorite", methods=["POST"])
+def api_sequences_favorite(sid):
+    body = request.get_json(force=True)
+    seq = sequences_store.set_favorite(sid, body.get("favorite", True))
+    if not seq:
+        return jsonify({"error": "unknown sequence"}), 404
+    return jsonify(seq)
+
+
+@app.route("/api/sequences/<sid>/duplicate", methods=["POST"])
+def api_sequences_duplicate(sid):
+    seq, err = sequences_store.duplicate(sid)
+    if err:
+        return jsonify({"error": err}), \
+            404 if err and "unknown" in err else 400
+    return jsonify(seq), 201
+
+
+@app.route("/api/sequences/<sid>/play", methods=["POST"])
+def api_sequences_play(sid):
+    seq = sequences_store.get(sid)
+    if not seq:
+        return jsonify({"error": "unknown sequence"}), 404
+    body = request.get_json(force=True, silent=True) or {}
+    transition, err = _parse_transition(body)
+    if err:
+        return jsonify({"error": err}), 400
+    engine.stop()
+    effects.stop_all()
+    music_sync.stop()
+    sync_stop()
+    sequence_engine.stop()
+    show_runner.stop()
+    dev_ids = []
+    for track in seq.get("tracks") or []:
+        for d in _sequence_device_resolver(track):
+            if d not in dev_ids:
+                dev_ids.append(d)
+    if not dev_ids:
+        with devices_lock:
+            dev_ids = list(devices.keys())
+    # turn the track lights on first so the sequence is visible
+    for d in dev_ids:
+        with devices_lock:
+            dev = devices.get(d)
+        if dev:
+            udp_send(dev["ip"], cmd_turn(1), timeout=0.5)
+    sequence_engine.start(seq, bpm_override=body.get("bpm_override"),
+                          transition=transition,
+                          loop=bool(body.get("loop", True)))
+    return jsonify({"ok": True, "sequence": sid, "members": len(dev_ids)})
+
+
+@app.route("/api/sequences/<sid>/stop", methods=["POST"])
+def api_sequences_stop_one(sid):
+    # Per-sequence stop (spec: POST /api/sequences/<id>/stop), kept
+    # beside the global stop below, which the UI uses. Unknown id
+    # is a 404; stopping also stops a running show, as the global
+    # stop does, so the show runner cannot restart the sequence.
+    if not sequences_store.get(sid):
+        return jsonify({"error": "unknown sequence"}), 404
+    sequence_engine.stop()
+    show_runner.stop()
+    return jsonify({"ok": True, "sequence": sid})
+
+
+@app.route("/api/sequences/stop", methods=["POST"])
+def api_sequences_stop():
+    sequence_engine.stop()
+    show_runner.stop()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/sequences/status", methods=["GET"])
+def api_sequences_status():
+    return jsonify(sequence_engine.status())
+
+
+@app.route("/api/sequences/<sid>/export", methods=["GET"])
+def api_sequences_export(sid):
+    data = sequences_store.export(sid)
+    if data is None:
+        return jsonify({"error": "unknown sequence"}), 404
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except ValueError:
+            pass
+    return jsonify(data)
+
+
+@app.route("/api/sequences/import", methods=["POST"])
+def api_sequences_import():
+    seq, err = sequences_store.import_data(request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(seq), 201
+
+
+@app.route("/api/patterns", methods=["GET"])
+def api_patterns():
+    out = []
+    for name in sorted(PATTERN_DEFS):
+        info = PATTERN_DEFS.get(name) or {}
+        out.append({"name": name,
+                    "description": info.get("description", ""),
+                    "flashing": bool(info.get("flashing", False)),
+                    "beat_driven": bool(info.get("beat_driven", False))})
+    return jsonify(out)
+
+
+@app.route("/api/shows", methods=["GET"])
+def api_shows_list():
+    tag = request.args.get("tag")
+    fav = request.args.get("favorite")
+    return jsonify(shows_store.list(tag=tag, favorite=fav))
+
+
+@app.route("/api/shows", methods=["POST"])
+def api_shows_create():
+    show, err = shows_store.create(request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(show), 201
+
+
+@app.route("/api/shows/<sid>", methods=["GET"])
+def api_shows_get(sid):
+    show = shows_store.get(sid)
+    if not show:
+        return jsonify({"error": "unknown show"}), 404
+    return jsonify(show)
+
+
+@app.route("/api/shows/<sid>", methods=["PUT"])
+def api_shows_update(sid):
+    show, err = shows_store.update(sid, request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), \
+            404 if err and "unknown" in err else 400
+    return jsonify(show)
+
+
+@app.route("/api/shows/<sid>", methods=["DELETE"])
+def api_shows_delete(sid):
+    if not shows_store.delete(sid):
+        return jsonify({"error": "unknown show"}), 404
+    return jsonify({"ok": True})
+
+
+def _sync_show_runner():
+    """Point the show runner at the current sequence/show stores.
+
+    The runner captures its stores at construction, but the routes
+    read the module globals at call time (so tests can rebind the
+    stores to a temporary directory). Re-point it before every use
+    so a rebound store is never shadowed by the construction-time
+    one. Runtime state (the running show) is untouched.
+    """
+    show_runner._sequences = sequences_store
+    show_runner._shows = shows_store
+
+
+def _show_device_ids(show):
+    """Device ids used by a show's sequences (best effort).
+
+    A show item names its sequence by ``sequence_id`` (or
+    ``sequence``, or a bare id string); items in any other shape
+    contribute nothing rather than failing the start.
+    """
+    dev_ids = []
+    for item in show.get("items") or []:
+        seq_id = None
+        if isinstance(item, str):
+            seq_id = item
+        elif isinstance(item, dict):
+            seq_id = item.get("sequence_id") or item.get("sequence")
+        if not seq_id:
+            continue
+        seq = sequences_store.get(seq_id)
+        if not seq:
+            continue
+        for track in seq.get("tracks") or []:
+            for d in _sequence_device_resolver(track):
+                if d not in dev_ids:
+                    dev_ids.append(d)
+    return dev_ids
+
+
+@app.route("/api/shows/<sid>/start", methods=["POST"])
+def api_shows_start(sid):
+    show = shows_store.get(sid)
+    if not show:
+        return jsonify({"error": "unknown show"}), 404
+    body = request.get_json(force=True, silent=True) or {}
+    transition, err = _parse_transition(body)
+    if err:
+        return jsonify({"error": err}), 400
+    engine.stop()
+    effects.stop_all()
+    music_sync.stop()
+    sync_stop()
+    sequence_engine.stop()
+    show_runner.stop()
+    for d in _show_device_ids(show):
+        with devices_lock:
+            dev = devices.get(d)
+        if dev:
+            udp_send(dev["ip"], cmd_turn(1), timeout=0.5)
+    try:
+        _sync_show_runner()
+        show_runner.start(sid, transition=transition)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    return jsonify({"ok": True, "show": sid})
+
+
+@app.route("/api/shows/<sid>/stop", methods=["POST"])
+def api_shows_stop_one(sid):
+    _sync_show_runner()
+    show_runner.stop()
+    sequence_engine.stop()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/shows/stop", methods=["POST"])
+def api_shows_stop():
+    _sync_show_runner()
+    show_runner.stop()
+    sequence_engine.stop()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/shows/<sid>/status", methods=["GET"])
+def api_shows_status_one(sid):
+    _sync_show_runner()
+    st = show_runner.status()
+    if st.get("show_id") == sid:
+        return jsonify(st)
+    show = shows_store.get(sid)
+    if not show:
+        return jsonify({"error": "unknown show"}), 404
+    return jsonify({"running": False, "show_id": sid,
+                    "name": show.get("name")})
+
+
+@app.route("/api/shows/status", methods=["GET"])
+def api_shows_status():
+    _sync_show_runner()
+    return jsonify(show_runner.status())
 
 
 if __name__ == "__main__":

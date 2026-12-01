@@ -211,6 +211,70 @@
   #mb-track { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
   #mb-stop { border:none; background:#ff5f6d; color:#fff; font-weight:700; font-size:12px;
     border-radius: 20px; padding: 8px 16px; cursor:pointer; }
+
+  /* ---- sequences & shows (Sprint 2) ---- */
+  .seq-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .seq-card.fav { border-color: #ffb000; }
+  .seq-card .preset-art { height: 64px; }
+  .flash-warn { color: #ffb000; font-size: 11px; font-weight: 700; }
+  .seq-editor { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-top: 14px; }
+  .seq-editor .row label { width: 110px; }
+  .seq-editor input[type=text], .seq-editor input[type=number], .seq-editor select {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 7px 8px; font-size: 13px; }
+  .seq-editor input[type=text] { flex: 1; min-width: 120px; }
+  .seq-editor input[type=number] { width: 76px; }
+  #seq-timeline { margin-top: 14px; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; padding: 10px; background: var(--bg); }
+  .tl-head { display: flex; margin-left: 0; margin-bottom: 6px; }
+  .tl-barlabels { position: relative; height: 18px; margin-left: 0; font-size: 10px; color: var(--muted); }
+  .tl-barlabels span { position: absolute; transform: translateX(2px); white-space: nowrap; }
+  .tl-track { border-top: 1px solid var(--border); padding: 8px 0; }
+  .tl-track-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; font-size: 12px; }
+  .tl-track-head select, .tl-track-head input[type=number] {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 5px 6px; font-size: 12px; }
+  .tl-track-head input[type=number] { width: 64px; }
+  .tl-track-head .tname { font-weight: 600; font-size: 13px; min-width: 110px; }
+  .tl-lane { position: relative; height: 56px; border-radius: 8px; background: var(--card2); overflow: hidden; }
+  .tl-lane.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; }
+  .tl-lane .beatgrid { position: absolute; inset: 0; pointer-events: none; }
+  .seq-step {
+    position: absolute; top: 6px; bottom: 6px; border-radius: 8px; cursor: grab;
+    border: 1px solid rgba(255,255,255,.35); overflow: hidden; font-size: 11px; font-weight: 600;
+    color: #fff; padding: 5px 8px; white-space: nowrap; text-overflow: ellipsis;
+    text-shadow: 0 1px 2px rgba(0,0,0,.6); user-select: none; touch-action: none;
+  }
+  .seq-step.sel { outline: 2px solid #fff; outline-offset: 0; z-index: 3; }
+  .seq-step.active-step { outline: 2px solid var(--accent2); box-shadow: 0 0 12px rgba(0,212,255,.6); z-index: 2; }
+  .seq-step .seq-resize {
+    position: absolute; right: 0; top: 0; bottom: 0; width: 12px; cursor: ew-resize;
+    background: rgba(255,255,255,.18);
+  }
+  .seq-step .seq-resize:hover { background: rgba(255,255,255,.45); }
+  #seq-playhead {
+    position: absolute; top: 0; bottom: 0; width: 2px; background: #ff3b3b; z-index: 5;
+    box-shadow: 0 0 8px rgba(255,59,59,.8); display: none; pointer-events: none;
+  }
+  #seq-playhead::before {
+    content: ""; position: absolute; top: -1px; left: -5px;
+    border: 6px solid transparent; border-top-color: #ff3b3b;
+  }
+  .tl-wrap { position: relative; min-width: 640px; }
+  .step-editor { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-top: 12px; }
+  .step-editor .row label { width: 110px; }
+  .step-editor input[type=text], .step-editor input[type=number], .step-editor select {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 7px 8px; font-size: 13px; }
+  .step-editor input[type=number] { width: 76px; }
+  .pal-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .pal-row input[type=color] { width: 34px; height: 34px; }
+  .show-item { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .show-item .row label { width: 90px; }
+  .show-item input[type=text], .show-item select {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 7px 8px; font-size: 13px; flex: 1; min-width: 100px; }
+  .dirty { color: #ffb000; font-size: 12px; font-weight: 600; }
+
 </style>
 </head>
 <body>
@@ -329,6 +393,74 @@
     <button class="btn" onclick="cancelPresetEdit()" id="preset-cancel" style="display:none">Cancel edit</button>
     <div class="note">A preset starts its playlist on its Music Assistant player and its light show together. Strobe is off unless you tick it — see the safety note in the README.</div>
   </div>
+
+  <h2>🎬 Sequences <span class="count" id="seq-count">0</span></h2>
+  <div id="seq-unavailable" class="empty" style="display:none">Sequences API unavailable — the sequencer endpoints are not responding yet. The rest of the app still works; try again once the bridge has the Sprint 2 API.</div>
+  <div class="toolbar">
+    <button class="btn" onclick="newSequence()">＋ New sequence</button>
+    <button class="btn" onclick="$('seq-import-file').click()">⇪ Import JSON</button>
+    <input type="file" id="seq-import-file" accept=".json,application/json" style="display:none" onchange="importSequenceFile(this)">
+    <select id="seq-tag-filter" onchange="setSeqFilter(this.value, seqFilter.favorite)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
+      <option value="">All tags</option>
+    </select>
+    <button class="btn" id="seq-fav-toggle" onclick="setSeqFilter(seqFilter.tag, !seqFilter.favorite)">☆ Favourites only</button>
+  </div>
+  <div style="height:14px"></div>
+  <div class="grid" id="sequences"></div>
+
+  <div class="seq-editor" id="seq-editor" style="display:none">
+    <h3 id="seq-editor-title" style="font-size:14px;margin-bottom:10px">Sequence editor</h3>
+    <div class="row"><label>Name</label><input type="text" id="seq-name" placeholder="Sequence name" oninput="seqDirty()"></div>
+    <div class="row"><label>BPM (optional)</label><input type="number" id="seq-bpm" min="40" max="240" step="1" placeholder="—" oninput="seqDirty()">
+      <label style="width:auto">Total bars</label><input type="number" id="seq-bars" min="1" max="256" step="1" value="32" oninput="seqDirty()">
+      <label style="width:auto">Favourite</label><input type="checkbox" id="seq-fav" onchange="seqDirty()"></div>
+    <div class="row"><label>Tags</label><input type="text" id="seq-tags-input" placeholder="Tags, comma-separated" oninput="seqDirty()">
+      <span class="dirty" id="seq-dirty" style="display:none">● Unsaved changes</span></div>
+    <div class="toolbar">
+      <button class="btn" onclick="saveSequence()">💾 Save</button>
+      <button class="btn" onclick="playEditingSequence()">▶ Play</button>
+      <button class="btn" onclick="stopSequence()">■ Stop</button>
+      <select id="seq-trans-type" title="Transition type" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
+        <option value="crossfade" selected>Crossfade</option>
+        <option value="cut">Cut</option>
+      </select>
+      <select id="seq-trans-beats" title="Transition length in beats" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
+        <option value="1">1 beat</option>
+        <option value="2" selected>2 beats</option>
+        <option value="3">3 beats</option>
+        <option value="4">4 beats</option>
+      </select>
+      <button class="btn" onclick="closeSeqEditor()">Close editor</button>
+    </div>
+    <div class="note" id="seq-play-warn" style="display:none">⚠️ This sequence uses a flashing pattern without strobe opt-in. It will play without strobe unless you tick the strobe box on that step. Strobe is never enabled silently.</div>
+    <div class="note" id="seq-status-line" style="margin-top:8px">Not playing.</div>
+    <div id="seq-timeline"><div class="tl-wrap" id="seq-tl-wrap"></div></div>
+    <div class="toolbar">
+      <button class="btn" onclick="addSeqTrack()">＋ Add track</button>
+      <span class="note" style="margin-top:0">Drag a step to move it (snaps to whole beats) · drag its right edge to resize (snaps to whole bars) · drag up/down between tracks to move it to another track · click a step to edit it · double-click empty lane space to add a step there.</span>
+    </div>
+    <div class="step-editor" id="seq-step-editor" style="display:none"></div>
+  </div>
+
+  <h2>🎭 Shows <span class="count" id="show-count">0</span></h2>
+  <div id="show-unavailable" class="empty" style="display:none">Shows API unavailable — the show endpoints are not responding yet.</div>
+  <div class="note" id="show-status-line" style="margin-bottom:10px">No show running.</div>
+  <div class="grid" id="shows"></div>
+  <div class="form" id="show-form">
+    <h3 id="show-form-title">New show</h3>
+    <input type="text" id="show-name" placeholder="Show name (e.g. Christmas Eve Loop)">
+    <div class="row"><label>Loop</label>
+      <label style="font-size:13px"><input type="checkbox" id="show-loop" checked> Loop the show</label></div>
+    <input type="text" id="show-tags-input" placeholder="Tags, comma-separated">
+    <div id="show-items"></div>
+    <div class="toolbar" style="margin-top:0">
+      <button class="btn" onclick="addShowItem()">＋ Add item</button>
+      <button class="btn" onclick="saveShow()">Save show</button>
+      <button class="btn" onclick="cancelShowEdit()" id="show-cancel" style="display:none">Cancel edit</button>
+    </div>
+    <div class="note">Each item plays one sequence, optionally with a song (Music Assistant URI / name / player). Items play in order; a looping show starts again at the top.</div>
+  </div>
+
 </main>
 
 <div id="musicbar">
@@ -964,6 +1096,848 @@ async function musicSyncStop(){
   musicSyncRunning = false; pollMusic();
 }
 
+
+/* ---------------- sequences + shows (Sprint 2) ---------------- */
+let seqPatterns = [];
+let sequences = [];
+let seqTags = [];
+let seqFilter = {tag: "", favorite: false};
+let seqAvailable = true;
+let showAvailable = true;
+let editingSeq = null;
+let editingSeqId = null;
+let selectedStep = null; // {track, step}
+let seqDirtyFlag = false;
+let seqPollTimer = null;
+let seqPlayingId = null;
+let shows = [];
+let editingShowId = null;
+let showFormItems = [];
+let showPollTimer = null;
+let runningShowId = null;
+
+const FLASHING_NAMES = ["strobe", "flashes", "lightning"];
+function patternByName(name){ return seqPatterns.find(p => p.name === name); }
+function isFlashingPattern(name){
+  const p = patternByName(name);
+  if(p) return !!p.flashing;
+  return FLASHING_NAMES.includes(String(name || "").toLowerCase());
+}
+function patternLabel(name){
+  const p = patternByName(name);
+  const label = p ? (p.description ? name : name) : name;
+  return isFlashingPattern(name) ? name + " ⚠️" : label;
+}
+function seqErrMsg(e){
+  const m = (e && e.message) ? e.message : String(e);
+  try { const j = JSON.parse(m); return j.error || m; } catch(_){ return m; }
+}
+function seqHasFlashingWithoutOptIn(seq){
+  return (seq.tracks || []).some(t => (t.steps || []).some(s =>
+    isFlashingPattern(s.pattern) && !(s.params && s.params.strobe)));
+}
+function seqHasFlashing(seq){
+  return (seq.tracks || []).some(t => (t.steps || []).some(s => isFlashingPattern(s.pattern)));
+}
+
+async function loadPatterns(){
+  try { seqPatterns = await api("/api/patterns"); }
+  catch(e){ seqPatterns = []; }
+  if(!Array.isArray(seqPatterns)) seqPatterns = [];
+}
+
+async function loadSequencesUI(){
+  try {
+    sequences = await api("/api/sequences");
+    if(!Array.isArray(sequences)) sequences = [];
+    seqAvailable = true;
+  } catch(e){
+    sequences = []; seqAvailable = false;
+  }
+  try { seqTags = await api("/api/sequences/tags"); }
+  catch(e){ seqTags = [...new Set(sequences.flatMap(s => s.tags || []))]; }
+  if(!Array.isArray(seqTags)) seqTags = [];
+  $("seq-unavailable").style.display = seqAvailable ? "none" : "";
+  renderSequences();
+  // Resume playhead polling if a sequence is already playing.
+  try {
+    const st = await api("/api/sequences/status");
+    if(st && st.running && st.sequence_id){ seqPlayingId = st.sequence_id; startSeqPoll(); }
+  } catch(e){ /* status endpoint not up yet: poll starts on Play */ }
+}
+
+function filteredSequences(){
+  return sequences.filter(s => (!seqFilter.favorite || s.favorite) &&
+    (!seqFilter.tag || (s.tags || []).includes(seqFilter.tag)));
+}
+function setSeqFilter(tag, fav){
+  seqFilter = {tag: tag || "", favorite: !!fav};
+  renderSequences();
+}
+function renderSequences(){
+  $("seq-count").textContent = sequences.length;
+  const sel = $("seq-tag-filter");
+  const cur = seqFilter.tag;
+  sel.innerHTML = `<option value="">All tags</option>` +
+    seqTags.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
+  sel.value = cur;
+  $("seq-fav-toggle").textContent = seqFilter.favorite ? "★ Favourites only" : "☆ Favourites only";
+  $("seq-fav-toggle").style.borderColor = seqFilter.favorite ? "var(--accent)" : "";
+  const el = $("sequences");
+  if(!seqAvailable){
+    el.innerHTML = "";
+    return;
+  }
+  const list = filteredSequences();
+  if(!list.length){
+    el.innerHTML = `<div class="empty">No sequences yet. Create one — a 32-bar sequence with one track targeting all lights — or import a JSON file.</div>`;
+    return;
+  }
+  el.innerHTML = list.map(s => {
+    const tracks = (s.tracks || []).length;
+    const flashing = seqHasFlashingWithoutOptIn(s);
+    const grad = "linear-gradient(120deg,#7c5cff,#00d4ff)";
+    return `<div class="seq-card${s.favorite ? " fav" : ""}" id="seq-card-${esc(s.id)}">
+      <div class="preset-art" style="background:${grad}"><button class="star" title="Favourite" onclick="toggleSeqFavorite('${esc(s.id)}')">${s.favorite ? "★" : "☆"}</button></div>
+      <div class="preset-body">
+        <div class="preset-name">${esc(s.name)}</div>
+        <div class="preset-meta">${s.bars || 0} bars · ${tracks} track${tracks === 1 ? "" : "s"}${s.bpm ? " · " + s.bpm + " BPM" : ""} ${flashing ? `<span class="flash-warn">⚠️ flashing, strobe off</span>` : ""}</div>
+        <div class="scene-foot">${(s.tags || []).map(t => `<span class="pill">#${esc(t)}</span>`).join("")}
+          <button class="playbtn" onclick="playSequence('${esc(s.id)}')">▶ Play</button></div>
+        <div class="gfoot">
+          <button class="btn" onclick="openSequence('${esc(s.id)}')">Edit</button>
+          <button class="btn" onclick="duplicateSequence('${esc(s.id)}')">Duplicate</button>
+          <button class="btn" onclick="exportSequence('${esc(s.id)}')">Export</button>
+          <button class="btn danger" onclick="deleteSequence('${esc(s.id)}')">Delete</button>
+        </div>
+      </div></div>`;
+  }).join("");
+}
+
+async function newSequence(){
+  const body = {version: 1, name: "New sequence", bars: 32, tags: [], favorite: false,
+    tracks: [{id: "track-1", target_type: "all", target_id: null, offset_beats: 0,
+      mirror_of: null, mirror_mode: "reverse", alternate: false, steps: []}]};
+  try {
+    const created = await api("/api/sequences", {method: "POST", body: JSON.stringify(body)});
+    await loadSequencesUI();
+    openSequence(created.id);
+  } catch(e){ alert("Could not create sequence: " + seqErrMsg(e)); }
+}
+
+function importSequenceFile(input){
+  const f = input.files && input.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const data = JSON.parse(reader.result);
+      const created = await api("/api/sequences/import", {method: "POST", body: JSON.stringify(data)});
+      await loadSequencesUI();
+      if(created && created.id) openSequence(created.id);
+    } catch(e){ alert("Import failed: " + seqErrMsg(e)); }
+    input.value = "";
+  };
+  reader.onerror = () => { alert("Could not read that file."); input.value = ""; };
+  reader.readAsText(f);
+}
+
+async function exportSequence(id){
+  try {
+    const r = await fetch(`/api/sequences/${encodeURIComponent(id)}/export`);
+    if(!r.ok) throw new Error(await r.text());
+    const blob = await r.blob();
+    const s = sequences.find(x => x.id === id);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = ((s && s.name) || "sequence").replace(/[^a-z0-9-_]+/gi, "-") + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch(e){ alert("Export failed: " + seqErrMsg(e)); }
+}
+
+async function duplicateSequence(id){
+  try {
+    await api(`/api/sequences/${encodeURIComponent(id)}/duplicate`, {method: "POST"});
+    loadSequencesUI();
+  } catch(e){ alert("Duplicate failed: " + seqErrMsg(e)); }
+}
+
+async function deleteSequence(id){
+  const s = sequences.find(x => x.id === id);
+  if(!s || !confirm(`Delete sequence "${s.name}"?`)) return;
+  try { await api(`/api/sequences/${encodeURIComponent(id)}`, {method: "DELETE"}); }
+  catch(e){ alert("Delete failed: " + seqErrMsg(e)); return; }
+  if(editingSeqId === id) closeSeqEditor();
+  loadSequencesUI();
+}
+
+async function toggleSeqFavorite(id){
+  const s = sequences.find(x => x.id === id);
+  if(!s) return;
+  try {
+    await api(`/api/sequences/${encodeURIComponent(id)}/favorite`,
+      {method: "POST", body: JSON.stringify({favorite: !s.favorite})});
+  } catch(e){ return; }
+  loadSequencesUI();
+}
+
+/* ---- sequence editor ---- */
+function seqTargetLabel(t){
+  if(!t) return "All lights";
+  if(t.target_type === "all") return "All lights";
+  if(t.target_type === "room") return "Room · " + spaceName("room", t.target_id);
+  if(t.target_type === "zone") return "Zone · " + spaceName("zone", t.target_id);
+  return t.target_type + " · " + (t.target_id || "");
+}
+function seqTargetValue(t){
+  if(!t || t.target_type === "all") return "all";
+  return t.target_type + ":" + (t.target_id || "");
+}
+function seqTargetOptions(selected){
+  return `<option value="all"${selected === "all" ? " selected" : ""}>All lights</option>` +
+    rooms.map(g => `<option value="room:${esc(g.id)}"${selected === "room:" + g.id ? " selected" : ""}>Room · ${esc(g.name)}</option>`).join("") +
+    zones.map(g => `<option value="zone:${esc(g.id)}"${selected === "zone:" + g.id ? " selected" : ""}>Zone · ${esc(g.name)}</option>`).join("");
+}
+
+async function openSequence(id){
+  let s = sequences.find(x => x.id === id);
+  try { s = await api(`/api/sequences/${encodeURIComponent(id)}`); }
+  catch(e){ if(!s){ alert("Could not open sequence: " + seqErrMsg(e)); return; } }
+  editingSeq = JSON.parse(JSON.stringify(s));
+  editingSeqId = s.id;
+  selectedStep = null;
+  seqDirtyFlag = false;
+  $("seq-editor").style.display = "";
+  $("seq-editor-title").textContent = "Editing: " + (s.name || s.id);
+  $("seq-name").value = editingSeq.name || "";
+  $("seq-bpm").value = editingSeq.bpm || "";
+  $("seq-bars").value = editingSeq.bars || 32;
+  $("seq-tags-input").value = (editingSeq.tags || []).join(", ");
+  $("seq-fav").checked = !!editingSeq.favorite;
+  $("seq-dirty").style.display = "none";
+  renderTimeline();
+  renderStepEditor();
+  updateSeqPlayWarn();
+  $("seq-editor").scrollIntoView({behavior: "smooth", block: "start"});
+}
+function closeSeqEditor(){
+  if(seqDirtyFlag && !confirm("Close without saving? Unsaved changes will be lost.")) return;
+  editingSeq = null; editingSeqId = null; selectedStep = null; seqDirtyFlag = false;
+  $("seq-editor").style.display = "none";
+}
+function seqDirty(){
+  seqDirtyFlag = true;
+  $("seq-dirty").style.display = "";
+  updateSeqPlayWarn();
+}
+function updateSeqPlayWarn(){
+  if(!editingSeq){ $("seq-play-warn").style.display = "none"; return; }
+  syncSeqHeaderToModel();
+  $("seq-play-warn").style.display = seqHasFlashingWithoutOptIn(editingSeq) ? "" : "none";
+}
+function syncSeqHeaderToModel(){
+  if(!editingSeq) return;
+  editingSeq.name = $("seq-name").value.trim() || editingSeq.name || "Untitled";
+  const bpm = parseFloat($("seq-bpm").value);
+  if($("seq-bpm").value === "" || isNaN(bpm)) delete editingSeq.bpm; else editingSeq.bpm = bpm;
+  const bars = parseInt($("seq-bars").value, 10);
+  if(!isNaN(bars) && bars >= 1) editingSeq.bars = bars;
+  editingSeq.tags = $("seq-tags-input").value.split(",").map(s => s.trim()).filter(Boolean);
+  editingSeq.favorite = $("seq-fav").checked;
+}
+async function saveSequence(){
+  if(!editingSeq || !editingSeqId) return;
+  syncSeqHeaderToModel();
+  try {
+    const saved = await api(`/api/sequences/${encodeURIComponent(editingSeqId)}`,
+      {method: "PUT", body: JSON.stringify(editingSeq)});
+    editingSeq = JSON.parse(JSON.stringify(saved.id ? saved : editingSeq));
+    seqDirtyFlag = false;
+    $("seq-dirty").style.display = "none";
+    loadSequencesUI();
+    renderTimeline();
+    renderStepEditor();
+  } catch(e){ alert("Save failed: " + seqErrMsg(e)); }
+}
+
+function stepsOverlap(steps, startBar, bars, excludeIdx){
+  const a0 = startBar, a1 = startBar + bars;
+  return steps.some((s, i) => {
+    if(i === excludeIdx) return false;
+    const b0 = s.start_bar, b1 = s.start_bar + s.bars;
+    return a0 < b1 && b0 < a1;
+  });
+}
+function firstFreeBar(steps, totalBars, len){
+  for(let b = 0; b + len <= totalBars; b++){
+    if(!stepsOverlap(steps, b, len, -1)) return b;
+  }
+  return -1;
+}
+function addSeqTrack(){
+  if(!editingSeq) return;
+  editingSeq.tracks.push({id: "track-" + Date.now(), target_type: "all", target_id: null,
+    offset_beats: 0, mirror_of: null, mirror_mode: "reverse", alternate: false, steps: []});
+  seqDirty(); renderTimeline();
+}
+function deleteSeqTrack(idx){
+  if(!editingSeq) return;
+  if(!confirm("Delete this track and all its steps?")) return;
+  editingSeq.tracks.splice(idx, 1);
+  if(selectedStep && selectedStep.track === idx) selectedStep = null;
+  if(selectedStep && selectedStep.track > idx) selectedStep.track--;
+  seqDirty(); renderTimeline(); renderStepEditor();
+}
+function seqTrackField(idx, field, value){
+  const t = editingSeq.tracks[idx];
+  if(!t) return;
+  if(field === "target"){
+    if(value === "all"){ t.target_type = "all"; t.target_id = null; }
+    else { const i = value.indexOf(":"); t.target_type = value.slice(0, i); t.target_id = value.slice(i + 1); }
+  } else if(field === "offset_beats"){ t.offset_beats = parseFloat(value) || 0; }
+  else if(field === "mirror_of"){ t.mirror_of = value === "" ? null : value; }
+  else if(field === "mirror_mode"){ t.mirror_mode = value; }
+  else if(field === "alternate"){ t.alternate = !!value; }
+  seqDirty(); renderTimeline();
+}
+function addStepToTrack(idx){
+  if(!editingSeq) return;
+  const t = editingSeq.tracks[idx];
+  const at = firstFreeBar(t.steps, editingSeq.bars || 32, 1);
+  if(at < 0){ alert("No free bar left on this track."); return; }
+  const pat = (seqPatterns[0] && seqPatterns[0].name) || "pulse";
+  t.steps.push({start_bar: at, bars: 1, pattern: pat,
+    palette: ["#7c5cff", "#00d4ff"], speed: 1, intensity: 0.8, params: {}});
+  t.steps.sort((a, b) => a.start_bar - b.start_bar);
+  selectedStep = {track: idx, step: t.steps.findIndex(s => s.start_bar === at)};
+  seqDirty(); renderTimeline(); renderStepEditor();
+}
+function stepBlockStyle(step, totalBars){
+  const left = (step.start_bar / totalBars) * 100;
+  const width = (step.bars / totalBars) * 100;
+  const c0 = (step.palette && step.palette[0]) || "#7c5cff";
+  const c1 = (step.palette && step.palette[1]) || c0;
+  return `left:${left}%;width:${width}%;background:linear-gradient(120deg,${c0},${c1});`;
+}
+
+function renderTimeline(){
+  if(!editingSeq) return;
+  const totalBars = editingSeq.bars || 32;
+  const wrap = $("seq-tl-wrap");
+  const barLabels = Array.from({length: totalBars}, (_, i) =>
+    `<span style="left:${(i / totalBars) * 100}%">${i + 1}</span>`).join("");
+  wrap.innerHTML = `<div class="tl-barlabels">${barLabels}</div>` +
+    `<div style="position:relative"><div id="seq-playhead"></div>` +
+    editingSeq.tracks.map((t, ti) => {
+      const mirrorOpts = `<option value="">No mirror</option>` +
+        editingSeq.tracks.map((o, oi) => oi === ti ? "" :
+          `<option value="${esc(o.id)}"${t.mirror_of === o.id ? " selected" : ""}>${esc(seqTargetLabel(o))}</option>`).join("");
+      const gridBg = `background-image:linear-gradient(90deg,rgba(255,255,255,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:calc(100% / ${totalBars}) 100%,calc(100% / ${totalBars * 4}) 100%;`;
+      const steps = (t.steps || []).map((s, si) => {
+        const sel = selectedStep && selectedStep.track === ti && selectedStep.step === si;
+        return `<div class="seq-step${sel ? " sel" : ""}" data-track="${ti}" data-step="${si}"
+          style="${stepBlockStyle(s, totalBars)}" title="${esc(s.pattern)} · bar ${s.start_bar + 1}, ${s.bars} bar${s.bars === 1 ? "" : "s"}${isFlashingPattern(s.pattern) ? " · ⚠️ flashing" : ""}">
+          ${esc(s.pattern)}${isFlashingPattern(s.pattern) ? " ⚠️" : ""}<span class="seq-resize" data-track="${ti}" data-step="${si}"></span></div>`;
+      }).join("");
+      return `<div class="tl-track" data-track="${ti}">
+        <div class="tl-track-head">
+          <span class="tname">${esc(seqTargetLabel(t))}</span>
+          <select onchange="seqTrackField(${ti},'target',this.value)">${seqTargetOptions(seqTargetValue(t))}</select>
+          <label>Offset <input type="number" step="0.25" value="${t.offset_beats || 0}" onchange="seqTrackField(${ti},'offset_beats',this.value)"> beats</label>
+          <label>Mirror <select onchange="seqTrackField(${ti},'mirror_of',this.value)">${mirrorOpts}</select></label>
+          <select onchange="seqTrackField(${ti},'mirror_mode',this.value)" title="Mirror mode">
+            <option value="reverse"${t.mirror_mode === "reverse" ? " selected" : ""}>Reverse</option>
+            <option value="invert"${t.mirror_mode === "invert" ? " selected" : ""}>Invert</option>
+          </select>
+          <label><input type="checkbox"${t.alternate ? " checked" : ""} onchange="seqTrackField(${ti},'alternate',this.checked)"> Alternate</label>
+          <button class="btn" style="padding:4px 10px;font-size:12px" onclick="addStepToTrack(${ti})">＋ Step</button>
+          <button class="btn danger" style="padding:4px 10px;font-size:12px" onclick="deleteSeqTrack(${ti})">Delete track</button>
+        </div>
+        <div class="tl-lane" data-track="${ti}" style="${gridBg}" ondblclick="laneDblClick(event, ${ti})">${steps}</div>
+      </div>`;
+    }).join("") + `</div>`;
+  attachStepDrag();
+  if(seqPlayingId === editingSeqId) positionPlayheadFromStatus();
+}
+function laneDblClick(ev, trackIdx){
+  if(ev.target.closest(".seq-step")) return;
+  if(!editingSeq) return;
+  const lane = ev.currentTarget;
+  const rect = lane.getBoundingClientRect();
+  const totalBars = editingSeq.bars || 32;
+  const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+  const bar = Math.min(totalBars - 1, Math.floor(frac * totalBars));
+  const t = editingSeq.tracks[trackIdx];
+  if(stepsOverlap(t.steps, bar, 1, -1)){ alert("That bar is already used on this track."); return; }
+  const pat = (seqPatterns[0] && seqPatterns[0].name) || "pulse";
+  t.steps.push({start_bar: bar, bars: 1, pattern: pat,
+    palette: ["#7c5cff", "#00d4ff"], speed: 1, intensity: 0.8, params: {}});
+  t.steps.sort((a, b) => a.start_bar - b.start_bar);
+  selectedStep = {track: trackIdx, step: t.steps.findIndex(s => s.start_bar === bar)};
+  seqDirty(); renderTimeline(); renderStepEditor();
+}
+
+/* Drag: move snaps to whole beats (0.25 bar), resize snaps to whole bars,
+   vertical drag across lanes moves the step to another track. */
+let dragState = null;
+function attachStepDrag(){
+  document.querySelectorAll("#seq-tl-wrap .seq-step").forEach(el => {
+    el.addEventListener("pointerdown", onStepPointerDown);
+  });
+}
+function onStepPointerDown(ev){
+  ev.preventDefault();
+  const trackIdx = +ev.currentTarget.dataset.track;
+  const stepIdx = +ev.currentTarget.dataset.step;
+  const step = editingSeq.tracks[trackIdx].steps[stepIdx];
+  const isResize = ev.target.classList.contains("seq-resize");
+  dragState = {track: trackIdx, step: stepIdx, mode: isResize ? "resize" : "move",
+    startX: ev.clientX, startY: ev.clientY, origStart: step.start_bar, origBars: step.bars,
+    origTrack: trackIdx, targetTrack: trackIdx, moved: false, el: ev.currentTarget};
+  selectedStep = {track: trackIdx, step: stepIdx};
+  renderStepEditor();
+  document.querySelectorAll("#seq-tl-wrap .seq-step").forEach(n => n.classList.remove("sel"));
+  ev.currentTarget.classList.add("sel");
+  document.addEventListener("pointermove", onStepPointerMove);
+  document.addEventListener("pointerup", onStepPointerUp, {once: true});
+}
+function onStepPointerMove(ev){
+  if(!dragState) return;
+  const totalBars = editingSeq.bars || 32;
+  const totalBeats = totalBars * 4;
+  const lane = document.querySelector(`#seq-tl-wrap .tl-lane[data-track="${dragState.track}"]`);
+  if(!lane) return;
+  const rect = lane.getBoundingClientRect();
+  const beatPx = rect.width / totalBeats;
+  const dx = ev.clientX - dragState.startX;
+  if(Math.abs(dx) > 3 || Math.abs(ev.clientY - dragState.startY) > 3) dragState.moved = true;
+  const step = editingSeq.tracks[dragState.track].steps[dragState.step];
+  if(!step) return;
+  if(dragState.mode === "resize"){
+    const deltaBars = Math.round(dx / (beatPx * 4));
+    const nb = Math.max(1, Math.min(totalBars - dragState.origStart, dragState.origBars + deltaBars));
+    step.bars = nb;
+    dragState.el.style.width = (nb / totalBars * 100) + "%";
+  } else {
+    const deltaBeats = Math.round(dx / beatPx);
+    const origBeats = Math.round(dragState.origStart * 4);
+    const stepBeats = Math.round(step.bars * 4);
+    const nb = Math.max(0, Math.min(totalBeats - stepBeats, origBeats + deltaBeats));
+    step.start_bar = nb / 4;
+    dragState.el.style.left = (step.start_bar / totalBars * 100) + "%";
+    // Vertical: which lane is under the pointer?
+    let target = dragState.track;
+    document.querySelectorAll("#seq-tl-wrap .tl-lane").forEach(l => {
+      const r = l.getBoundingClientRect();
+      if(ev.clientY >= r.top && ev.clientY <= r.bottom) target = +l.dataset.track;
+    });
+    dragState.targetTrack = target;
+    document.querySelectorAll("#seq-tl-wrap .tl-lane").forEach(l =>
+      l.classList.toggle("drop-target", +l.dataset.track === target && target !== dragState.track));
+  }
+}
+function onStepPointerUp(){
+  document.removeEventListener("pointermove", onStepPointerMove);
+  document.querySelectorAll("#seq-tl-wrap .tl-lane").forEach(l => l.classList.remove("drop-target"));
+  if(!dragState) return;
+  const d = dragState; dragState = null;
+  if(!d.moved){ renderTimeline(); renderStepEditor(); return; }
+  const step = editingSeq.tracks[d.track].steps[d.step];
+  if(!step){ renderTimeline(); return; }
+  if(d.mode === "move" && d.targetTrack !== d.track){
+    const dest = editingSeq.tracks[d.targetTrack];
+    if(stepsOverlap(dest.steps, step.start_bar, step.bars, -1)){
+      alert("That spot is already used on the target track — move reverted.");
+      step.start_bar = d.origStart;
+    } else {
+      editingSeq.tracks[d.track].steps.splice(d.step, 1);
+      dest.steps.push(step);
+      dest.steps.sort((a, b) => a.start_bar - b.start_bar);
+      selectedStep = {track: d.targetTrack, step: dest.steps.indexOf(step)};
+    }
+  } else {
+    const others = editingSeq.tracks[d.track].steps;
+    if(stepsOverlap(others, step.start_bar, step.bars, d.step)){
+      alert("Steps cannot overlap — change reverted.");
+      step.start_bar = d.origStart; step.bars = d.origBars;
+      selectedStep = {track: d.track, step: d.step};
+    }
+  }
+  seqDirty(); renderTimeline(); renderStepEditor();
+}
+
+/* ---- step editor ---- */
+function curStep(){
+  if(!editingSeq || !selectedStep) return null;
+  const t = editingSeq.tracks[selectedStep.track];
+  return t ? t.steps[selectedStep.step] || null : null;
+}
+function renderStepEditor(){
+  const box = $("seq-step-editor");
+  const s = curStep();
+  if(!s){ box.style.display = "none"; box.innerHTML = ""; return; }
+  box.style.display = "";
+  const flashing = isFlashingPattern(s.pattern);
+  const patOpts = seqPatterns.length
+    ? seqPatterns.map(p => `<option value="${esc(p.name)}"${p.name === s.pattern ? " selected" : ""}>${esc(p.name)}${p.flashing ? " ⚠️ flashing" : ""}${p.beat_driven ? " · beat" : ""}${p.description ? " — " + esc(p.description) : ""}</option>`).join("")
+    : `<option value="${esc(s.pattern)}">${esc(s.pattern)}</option>`;
+  const pal = s.palette || [];
+  const palInputs = pal.map((c, i) =>
+    `<span style="display:inline-flex;gap:4px;align-items:center"><input type="color" value="${esc(c)}" onchange="seqStepPalette(${i}, this.value)" title="${esc(c)}"><button class="btn" style="padding:2px 8px;font-size:11px" onclick="seqStepPaletteRemove(${i})" title="Remove colour">×</button></span>`).join("");
+  box.innerHTML = `<h3 style="font-size:14px;margin-bottom:10px">Step — ${esc(s.pattern)} · bar ${s.start_bar + 1}, ${s.bars} bar${s.bars === 1 ? "" : "s"}</h3>
+    ${flashing ? `<div class="flash-warn" style="margin-bottom:8px">⚠️ Flashing pattern (${esc(s.pattern)}). Strobe is opt-in only — tick the strobe box below to enable it for this step; it stays off by default and is capped by the engine.</div>` : ""}
+    <div class="row"><label>Pattern</label><select id="seq-step-pattern" onchange="seqStepField('pattern', this.value)">${patOpts}</select></div>
+    <div class="row"><label>Start bar</label><input type="number" id="seq-step-start" step="0.25" min="0" value="${s.start_bar}" onchange="seqStepField('start_bar', this.value)">
+      <label style="width:auto">Bars</label><input type="number" id="seq-step-bars" step="1" min="1" value="${s.bars}" onchange="seqStepField('bars', this.value)"></div>
+    <div class="row"><label>Speed</label><input type="range" id="seq-step-speed" min="0.2" max="2" step="0.05" value="${s.speed ?? 1}" oninput="$('seq-step-speed-v').textContent=this.value;seqStepField('speed',this.value)"> <span id="seq-step-speed-v">${s.speed ?? 1}</span></div>
+    <div class="row"><label>Intensity</label><input type="range" id="seq-step-intensity" min="0.1" max="1" step="0.05" value="${s.intensity ?? 0.8}" oninput="$('seq-step-intensity-v').textContent=this.value;seqStepField('intensity',this.value)"> <span id="seq-step-intensity-v">${s.intensity ?? 0.8}</span></div>
+    <div class="pal-row"><label style="font-size:12px;color:var(--muted);width:110px">Palette (max 8)</label>${palInputs}
+      ${pal.length < 8 ? `<button class="btn" style="padding:4px 10px;font-size:12px" onclick="seqStepPaletteAdd()">＋ Colour</button>` : `<span class="note">8 colours max</span>`}</div>
+    <div class="row" style="margin-top:10px"><label>Strobe</label>
+      <label style="font-size:13px"><input type="checkbox" id="seq-step-strobe" ${s.params && s.params.strobe ? "checked" : ""} onchange="seqStepField('strobe', this.checked)"> Enable strobe for this step (opt-in; capped at 4 Hz, 8 Hz hard)</label></div>
+    <div class="gfoot"><button class="btn danger" onclick="deleteCurStep()">Delete step</button></div>`;
+}
+function seqStepField(field, value){
+  const s = curStep();
+  if(!s) return;
+  if(field === "pattern"){ s.pattern = value; }
+  else if(field === "start_bar"){
+    const v = parseFloat(value);
+    if(isNaN(v) || v < 0) return;
+    const total = editingSeq.bars || 32;
+    const nb = Math.max(0, Math.min(total - s.bars, Math.round(v * 4) / 4));
+    if(stepsOverlap(editingSeq.tracks[selectedStep.track].steps, nb, s.bars, selectedStep.step)){
+      alert("Steps cannot overlap — start bar reverted."); renderStepEditor(); return;
+    }
+    s.start_bar = nb;
+  }
+  else if(field === "bars"){
+    const v = parseInt(value, 10);
+    if(isNaN(v) || v < 1) return;
+    const total = editingSeq.bars || 32;
+    const nb = Math.max(1, Math.min(total - s.start_bar, v));
+    if(stepsOverlap(editingSeq.tracks[selectedStep.track].steps, s.start_bar, nb, selectedStep.step)){
+      alert("Steps cannot overlap — length reverted."); renderStepEditor(); return;
+    }
+    s.bars = nb;
+  }
+  else if(field === "speed"){ s.speed = Math.max(0.2, Math.min(2, parseFloat(value) || 1)); }
+  else if(field === "intensity"){ s.intensity = Math.max(0.1, Math.min(1, parseFloat(value) || 0.8)); }
+  else if(field === "strobe"){ s.params = s.params || {}; s.params.strobe = !!value; }
+  seqDirty();
+  const needFull = field === "pattern" || field === "start_bar" || field === "bars" || field === "strobe";
+  if(needFull){ renderTimeline(); renderStepEditor(); }
+  updateSeqPlayWarn();
+}
+function seqStepPalette(i, value){
+  const s = curStep(); if(!s) return;
+  s.palette = s.palette || [];
+  s.palette[i] = value;
+  seqDirty(); renderTimeline();
+}
+function seqStepPaletteAdd(){
+  const s = curStep(); if(!s) return;
+  s.palette = s.palette || [];
+  if(s.palette.length >= 8) return;
+  s.palette.push("#ffffff");
+  seqDirty(); renderTimeline(); renderStepEditor();
+}
+function seqStepPaletteRemove(i){
+  const s = curStep(); if(!s) return;
+  s.palette = (s.palette || []).filter((_, j) => j !== i);
+  seqDirty(); renderTimeline(); renderStepEditor();
+}
+function deleteCurStep(){
+  if(!editingSeq || !selectedStep) return;
+  if(!confirm("Delete this step?")) return;
+  editingSeq.tracks[selectedStep.track].steps.splice(selectedStep.step, 1);
+  selectedStep = null;
+  seqDirty(); renderTimeline(); renderStepEditor();
+}
+
+/* ---- sequence playback + playhead ---- */
+function seqTransition(){
+  return {type: $("seq-trans-type").value || "crossfade",
+    beats: Math.max(1, Math.min(4, parseInt($("seq-trans-beats").value, 10) || 2))};
+}
+async function playSequence(id){
+  const s = sequences.find(x => x.id === id);
+  if(s && seqHasFlashingWithoutOptIn(s)){
+    // Warning only: strobe stays off unless the step opts in. Never enable silently.
+    if(!confirm(`"${s.name}" contains a flashing step without strobe opt-in. It will play WITHOUT strobe. Play anyway?`)) return;
+  }
+  try {
+    await api(`/api/sequences/${encodeURIComponent(id)}/play`,
+      {method: "POST", body: JSON.stringify({transition: seqTransition(), loop: true})});
+    seqPlayingId = id;
+    startSeqPoll();
+    pollSeqStatus();
+  } catch(e){ alert("Play failed: " + seqErrMsg(e)); }
+}
+async function playEditingSequence(){
+  if(!editingSeqId) return;
+  if(seqDirtyFlag){
+    // Play the saved version: persist first so playback matches the editor.
+    await saveSequence();
+    if(seqDirtyFlag) return; // save failed; do not play a stale version
+  }
+  playSequence(editingSeqId);
+}
+async function stopSequence(){
+  try { await api("/api/sequences/stop", {method: "POST"}); } catch(e){}
+  seqPlayingId = null;
+  stopSeqPoll();
+  $("seq-status-line").textContent = "Not playing.";
+  const ph = $("seq-playhead"); if(ph) ph.style.display = "none";
+  document.querySelectorAll("#seq-tl-wrap .seq-step").forEach(n => n.classList.remove("active-step"));
+}
+function startSeqPoll(){
+  stopSeqPoll();
+  seqPollTimer = setInterval(pollSeqStatus, 500);
+}
+function stopSeqPoll(){
+  if(seqPollTimer){ clearInterval(seqPollTimer); seqPollTimer = null; }
+}
+function positionPlayheadFromStatus(st){
+  // Used after a timeline re-render while playing; full state comes from pollSeqStatus.
+  if(st) applySeqStatus(st);
+}
+async function pollSeqStatus(){
+  let st;
+  try { st = await api("/api/sequences/status"); }
+  catch(e){ stopSeqPoll(); return; }
+  applySeqStatus(st);
+}
+function applySeqStatus(st){
+  if(!st || !st.running){
+    if(seqPlayingId){ seqPlayingId = null; stopSeqPoll(); }
+    $("seq-status-line").textContent = "Not playing.";
+    const ph = $("seq-playhead"); if(ph) ph.style.display = "none";
+    document.querySelectorAll("#seq-tl-wrap .seq-step").forEach(n => n.classList.remove("active-step"));
+    return;
+  }
+  seqPlayingId = st.sequence_id;
+  const total = st.total_bars || (editingSeq && editingSeq.bars) || 32;
+  const bar = st.bar || 0, beat = st.beat || 0;
+  $("seq-status-line").textContent =
+    `▶ ${st.name || st.sequence_id} — Bar ${bar + 1}/${total} · Beat ${beat + 1}/4${st.bpm ? " · " + st.bpm + " BPM" : ""}`;
+  const ph = $("seq-playhead");
+  if(ph && editingSeqId === st.sequence_id && editingSeq){
+    const pos = ((bar + beat / 4) / total) * 100;
+    ph.style.display = "";
+    ph.style.left = pos + "%";
+    ph.style.height = "100%";
+  } else if(ph){ ph.style.display = "none"; }
+  // Highlight the active step in each track (active_step is the step index).
+  if(editingSeqId === st.sequence_id && Array.isArray(st.tracks)){
+    document.querySelectorAll("#seq-tl-wrap .seq-step").forEach(n => n.classList.remove("active-step"));
+    st.tracks.forEach((tr, ti) => {
+      if(tr.active_step === null || tr.active_step === undefined) return;
+      let idx = null;
+      if(typeof tr.active_step === "number") idx = tr.active_step;
+      else if(typeof tr.active_step === "object" && tr.active_step.start_bar !== undefined){
+        idx = (editingSeq.tracks[ti].steps || []).findIndex(s => s.start_bar === tr.active_step.start_bar);
+      }
+      if(idx === null || idx < 0) return;
+      const n = document.querySelector(`#seq-tl-wrap .seq-step[data-track="${ti}"][data-step="${idx}"]`);
+      if(n) n.classList.add("active-step");
+    });
+  }
+}
+
+/* ---- shows ---- */
+async function loadShowsUI(){
+  try {
+    shows = await api("/api/shows");
+    if(!Array.isArray(shows)) shows = [];
+    showAvailable = true;
+  } catch(e){ shows = []; showAvailable = false; }
+  $("show-unavailable").style.display = showAvailable ? "none" : "";
+  renderShows();
+  renderShowForm();
+  try {
+    const st = await api("/api/shows/status");
+    if(st && st.running && st.show_id){ runningShowId = st.show_id; startShowPoll(st.show_id); }
+  } catch(e){ /* not up yet */ }
+}
+function renderShows(){
+  $("show-count").textContent = shows.length;
+  const el = $("shows");
+  if(!showAvailable){ el.innerHTML = ""; return; }
+  if(!shows.length){
+    el.innerHTML = `<div class="empty">No shows yet. Build one below — an ordered list of sequences, optionally with a song each.</div>`;
+    return;
+  }
+  el.innerHTML = shows.map(sh => {
+    const items = sh.items || [];
+    const running = runningShowId === sh.id;
+    return `<div class="seq-card" id="show-card-${esc(sh.id)}">
+      <div class="preset-body">
+        <div class="preset-name">${esc(sh.name)}${running ? ` <span class="pill">▶ running</span>` : ""}</div>
+        <div class="preset-meta">${items.length} item${items.length === 1 ? "" : "s"}${sh.loop ? " · loops" : ""}${(sh.tags || []).length ? " · " + (sh.tags || []).map(t => "#" + t).join(" ") : ""}</div>
+        <div class="preset-meta">${items.map(it => esc(seqNameById(it.sequence_id))).join(" → ") || "<i>No items</i>"}</div>
+        <div class="gfoot">
+          <button class="btn" onclick="startShow('${esc(sh.id)}')">▶ Start</button>
+          <button class="btn" onclick="stopShow('${esc(sh.id)}')">■ Stop</button>
+          <button class="btn" onclick="editShow('${esc(sh.id)}')">Edit</button>
+          <button class="btn" onclick="duplicateShow('${esc(sh.id)}')">Duplicate</button>
+          <button class="btn danger" onclick="deleteShow('${esc(sh.id)}')">Delete</button>
+        </div>
+      </div></div>`;
+  }).join("");
+}
+function seqNameById(id){
+  const s = sequences.find(x => x.id === id);
+  return s ? s.name : id;
+}
+function showItemRow(it, i){
+  const seqOpts = sequences.length
+    ? sequences.map(s => `<option value="${esc(s.id)}"${s.id === it.sequence_id ? " selected" : ""}>${esc(s.name)}</option>`).join("")
+    : `<option value="">No sequences yet</option>`;
+  const song = it.song || {};
+  return `<div class="show-item" data-item="${i}">
+    <div class="row"><label>Sequence</label><select onchange="updateShowItem(${i},'sequence_id',this.value)">${seqOpts}</select></div>
+    <div class="row"><label>Song URI</label><input type="text" value="${esc(song.uri || "")}" placeholder="spotify:track:… or MA uri (optional)" oninput="updateShowItem(${i},'song.uri',this.value)"></div>
+    <div class="row"><label>Song name</label><input type="text" value="${esc(song.name || "")}" placeholder="Song title (optional)" oninput="updateShowItem(${i},'song.name',this.value)">
+      <label style="width:auto">Player</label><input type="text" value="${esc(song.player || "")}" placeholder="Player (optional)" oninput="updateShowItem(${i},'song.player',this.value)"></div>
+    <div class="gfoot">
+      <button class="btn" onclick="moveShowItem(${i},-1)" ${i === 0 ? "disabled" : ""}>↑ Up</button>
+      <button class="btn" onclick="moveShowItem(${i},1)" ${i === showFormItems.length - 1 ? "disabled" : ""}>↓ Down</button>
+      <button class="btn danger" onclick="removeShowItem(${i})">Remove</button>
+    </div></div>`;
+}
+function renderShowForm(){
+  $("show-items").innerHTML = showFormItems.length
+    ? showFormItems.map((it, i) => showItemRow(it, i)).join("")
+    : `<div class="empty">No items yet — add one. Each item is a sequence, optionally with a song.</div>`;
+}
+function addShowItem(){
+  showFormItems.push({sequence_id: sequences[0] ? sequences[0].id : "", song: {uri: "", name: "", player: ""}});
+  renderShowForm();
+}
+function removeShowItem(i){ showFormItems.splice(i, 1); renderShowForm(); }
+function moveShowItem(i, dir){
+  const j = i + dir;
+  if(j < 0 || j >= showFormItems.length) return;
+  const tmp = showFormItems[i]; showFormItems[i] = showFormItems[j]; showFormItems[j] = tmp;
+  renderShowForm();
+}
+function updateShowItem(i, field, value){
+  const it = showFormItems[i];
+  if(!it) return;
+  if(field === "sequence_id") it.sequence_id = value;
+  else if(field.startsWith("song.")){ it.song = it.song || {}; it.song[field.slice(5)] = value; }
+}
+function showFormBody(){
+  return {name: $("show-name").value.trim(),
+    loop: $("show-loop").checked,
+    items: showFormItems.map(it => {
+      const song = it.song || {};
+      const clean = {};
+      if(song.uri) clean.uri = song.uri;
+      if(song.name) clean.name = song.name;
+      if(song.player) clean.player = song.player;
+      return {sequence_id: it.sequence_id, song: clean};
+    }),
+    tags: $("show-tags-input").value.split(",").map(s => s.trim()).filter(Boolean)};
+}
+async function saveShow(){
+  const body = showFormBody();
+  if(!body.name){ alert("Give the show a name first."); return; }
+  if(!body.items.length){ alert("Add at least one item first."); return; }
+  if(body.items.some(it => !it.sequence_id)){ alert("Every item needs a sequence."); return; }
+  try {
+    if(editingShowId) await api(`/api/shows/${encodeURIComponent(editingShowId)}`, {method: "PUT", body: JSON.stringify(body)});
+    else await api("/api/shows", {method: "POST", body: JSON.stringify(body)});
+  } catch(e){ alert("Save failed: " + seqErrMsg(e)); return; }
+  cancelShowEdit();
+  loadShowsUI();
+}
+function editShow(id){
+  const sh = shows.find(x => x.id === id);
+  if(!sh) return;
+  editingShowId = id;
+  $("show-form-title").textContent = "Edit show: " + sh.name;
+  $("show-name").value = sh.name || "";
+  $("show-loop").checked = !!sh.loop;
+  $("show-tags-input").value = (sh.tags || []).join(", ");
+  showFormItems = JSON.parse(JSON.stringify(sh.items || [])).map(it => ({
+    sequence_id: it.sequence_id, song: it.song || {uri: "", name: "", player: ""}}));
+  $("show-cancel").style.display = "";
+  renderShowForm();
+  $("show-form").scrollIntoView({behavior: "smooth", block: "center"});
+}
+function cancelShowEdit(){
+  editingShowId = null;
+  $("show-form-title").textContent = "New show";
+  $("show-name").value = "";
+  $("show-loop").checked = true;
+  $("show-tags-input").value = "";
+  showFormItems = [];
+  $("show-cancel").style.display = "none";
+  renderShowForm();
+}
+async function duplicateShow(id){
+  const sh = shows.find(x => x.id === id);
+  if(!sh) return;
+  const copy = JSON.parse(JSON.stringify(sh));
+  delete copy.id; delete copy.created; delete copy.updated;
+  copy.name = sh.name + " (copy)";
+  try { await api("/api/shows", {method: "POST", body: JSON.stringify(copy)}); }
+  catch(e){ alert("Duplicate failed: " + seqErrMsg(e)); return; }
+  loadShowsUI();
+}
+async function deleteShow(id){
+  const sh = shows.find(x => x.id === id);
+  if(!sh || !confirm(`Delete show "${sh.name}"?`)) return;
+  try { await api(`/api/shows/${encodeURIComponent(id)}`, {method: "DELETE"}); }
+  catch(e){ alert("Delete failed: " + seqErrMsg(e)); return; }
+  if(runningShowId === id){ runningShowId = null; stopShowPoll(); $("show-status-line").textContent = "No show running."; }
+  loadShowsUI();
+}
+async function startShow(id){
+  try {
+    await api(`/api/shows/${encodeURIComponent(id)}/start`,
+      {method: "POST", body: JSON.stringify({transition: seqTransition()})});
+    runningShowId = id;
+    startShowPoll(id);
+    pollShowStatus(id);
+  } catch(e){ alert("Start failed: " + seqErrMsg(e)); }
+}
+async function stopShow(id){
+  const target = id || runningShowId;
+  if(!target) return;
+  try { await api(`/api/shows/${encodeURIComponent(target)}/stop`, {method: "POST"}); } catch(e){}
+  if(runningShowId === target){ runningShowId = null; stopShowPoll(); }
+  $("show-status-line").textContent = "No show running.";
+  renderShows();
+}
+function startShowPoll(id){
+  stopShowPoll();
+  showPollTimer = setInterval(() => pollShowStatus(id), 1000);
+}
+function stopShowPoll(){
+  if(showPollTimer){ clearInterval(showPollTimer); showPollTimer = null; }
+}
+async function pollShowStatus(id){
+  let st;
+  try { st = await api(`/api/shows/${encodeURIComponent(id)}/status`); }
+  catch(e){ stopShowPoll(); return; }
+  if(!st || !st.running){
+    if(runningShowId === id){ runningShowId = null; stopShowPoll(); }
+    $("show-status-line").textContent = "No show running.";
+    renderShows();
+    return;
+  }
+  const song = st.current_song;
+  const songTxt = song ? (typeof song === "string" ? song : (song.name || song.uri || "")) : "";
+  $("show-status-line").textContent =
+    `▶ ${st.name || id} — Item ${(st.item_index ?? 0) + 1}/${st.items_total || "?"}${songTxt ? " · ♪ " + songTxt : ""}${st.loop_count ? " · Loop " + st.loop_count : ""} · Bar ${(st.bar || 0) + 1} · Beat ${(st.beat || 0) + 1}` +
+    (st.warning ? ` — ⚠️ ${st.warning}` : "");
+  renderShows();
+}
+
 /* ---------------- boot ---------------- */
 (async function(){
   if(new URLSearchParams(location.search).get("spotify")==="linked"){
@@ -973,6 +1947,9 @@ async function musicSyncStop(){
   await loadScenes();
   await loadSpaces();
   await loadPresets();
+  await loadPatterns();
+  await loadSequencesUI();
+  await loadShowsUI();
   await loadSpotifyStatus();
   pollMusic();
   try{

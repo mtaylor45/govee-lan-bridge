@@ -204,6 +204,39 @@ A preset can also chain patterns (e.g. pulse for the verse, buildup
 + strobe for the chorus), stored as an ordered list of
 `{pattern, bars}` steps.
 
+## Sequences & shows
+
+A **sequence** is a timeline document: tracks (one per room, zone,
+or all lights) with steps that name a start bar, duration, pattern,
+palette, speed and intensity. Sequences live one JSON file each in
+`data/sequences/` and are validated on load and on save, so a
+hand-written sequence plays exactly the same after a restart. A
+**show** is an ordered playlist of sequences (plus songs, when
+Music Assistant is connected) that loops; shows live in
+`data/shows.json`. Both support tags, favourites, duplication and
+export/import, like presets.
+
+Endpoints: `GET/POST /api/sequences` (list with `?tag=&favorite=`,
+create), `GET /api/sequences/tags`, `GET/PUT/DELETE
+/api/sequences/<id>`, `POST /api/sequences/<id>/favorite`,
+`/duplicate`, `/play`, `/export`, `POST /api/sequences/import`,
+`POST /api/sequences/stop`, `GET /api/sequences/status`, and the
+same shape under `/api/shows` (`/start`, `/stop`, `/status` per
+show plus `POST /api/shows/stop` and `GET /api/shows/status`).
+`GET /api/patterns` lists every pattern with its description and
+whether it flashes or is beat-driven. `GET /api/status` reports the
+sequence engine and show runner under `sequences` and `shows`.
+
+**Transitions.** Starting a scene, music sync, preset, sequence or
+show accepts an optional `"transition": {"type": "crossfade"|"cut",
+"beats": 1-4}` in the JSON body. `"cut"` (the default) is the old
+behaviour — an instant switch. `"crossfade"` blends from whatever
+is currently on the lights over that many beats, using the beat
+clock's BPM (120 when there is none); if nothing is running it
+behaves like a cut. An invalid type or beat count is a 400. Only
+one thing ever drives the lights: starting or changing anything
+stops the scene, music sync, sequence and show engines first.
+
 ## Strobe safety
 
 Strobing carries a real photosensitivity risk, so the engine enforces
@@ -227,7 +260,7 @@ flash rate before it starts.
 | POST | `/api/devices/<id>/color-temp` | `{"kelvin": 2000-9000}` |
 | POST | `/api/devices/<id>/effect` | `{"effect": "candle"/"fireplace"/null}` |
 | GET | `/api/scenes` | list scenes with palettes |
-| POST | `/api/scenes/start` | `{"scene": id, "devices"?: [...], "speed"?: 0.2-2.0}` |
+| POST | `/api/scenes/start` | `{"scene": id, "devices"?: [...], "speed"?: 0.2-2.0, "transition"?: {"type": "crossfade"/"cut", "beats": 1-4}}` |
 | POST | `/api/scenes/stop` | stop the running scene |
 | GET | `/api/status` | bridge + engine status |
 | GET/POST | `/api/rooms`, `/api/zones` | list / create room or zone |
@@ -244,7 +277,7 @@ flash rate before it starts.
 | GET | `/api/music/status` | Music Assistant connection + now-playing + beat clock |
 | GET | `/api/music/players`, `/api/music/playlists` | MA players / playlists |
 | POST | `/api/music/play` | `{"player_id", "uri", "name"}` start playback on an MA player |
-| POST | `/api/music-sync/start` | `{"pattern", "target_type", "target_id", "params", "palette"}` start a beat-driven show |
+| POST | `/api/music-sync/start` | `{"pattern", "target_type", "target_id", "params", "palette", "transition"?}` start a beat-driven show |
 | POST | `/api/music-sync/stop` | stop music sync |
 | GET | `/api/music-sync/status` | music sync state + beat lock + flash rate |
 | POST | `/api/music/analyze` | `{"path"}` analyse one local file (aubio) |
@@ -252,6 +285,16 @@ flash rate before it starts.
 | GET/POST | `/api/presets`, `/api/presets/tags` | list (filter `?tag=&favorite=`), create, all tags |
 | PUT/DELETE | `/api/presets/<id>` | update / delete a preset |
 | POST | `/api/presets/<id>/favorite`, `/api/presets/<id>/play` | favourite toggle / start playlist + show |
+| GET/POST | `/api/sequences`, `/api/sequences/tags` | list (filter `?tag=&favorite=`), create, all tags |
+| GET/PUT/DELETE | `/api/sequences/<id>` | get / update / delete a sequence |
+| POST | `/api/sequences/<id>/favorite`, `/duplicate`, `/play`, `/export`, `/stop` | favourite / duplicate / play `{"transition", "loop", "bpm_override"}` / export JSON / stop that sequence (404 if unknown) |
+| POST | `/api/sequences/import`, `/api/sequences/stop` | import a sequence JSON / stop the running sequence |
+| GET | `/api/sequences/status`, `/api/patterns` | sequence engine state / all patterns with flags |
+| GET/POST | `/api/shows` | list (filter `?tag=&favorite=`), create |
+| GET/PUT/DELETE | `/api/shows/<id>` | get / update / delete a show |
+| POST | `/api/shows/<id>/start`, `/stop` | start `{"transition"}` / stop one show |
+| POST | `/api/shows/stop` | stop the running show |
+| GET | `/api/shows/status`, `/api/shows/<id>/status` | show runner state (whole / per show) |
 
 ## Rooms and zones
 

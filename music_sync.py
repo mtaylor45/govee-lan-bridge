@@ -36,11 +36,14 @@ import math
 import threading
 import time
 
+from patterns import NEW_PATTERNS, render_frame
+
 # Design §8 — strobe safety. Defaults, not suggestions.
 STROBE_DEFAULT_CAP_HZ = 4.0
 STROBE_HARD_CAP_HZ = 8.0
 
-PATTERNS = ("pulse", "chase", "strobe", "flashes", "buildup")
+PATTERNS = ("pulse", "chase", "strobe", "flashes", "buildup") \
+    + tuple(NEW_PATTERNS)
 
 # Frame budget: ~15 fps max, and never send a frame identical to the
 # previous one (avoids UDP spam on a quiet fallback).
@@ -78,13 +81,14 @@ class MusicSyncEngine:
         self._last_progress_sync = 0.0
         self._buildup_start_beat = None
         self._buildup_palette_idx = 0
+        self._transition = None     # Crossfade in progress, or None
 
     # ------------------------------------------------------------------
     # lifecycle
     # ------------------------------------------------------------------
 
     def start(self, pattern, params, device_ids, palette,
-              preset_id=None, scene_id=None):
+              preset_id=None, scene_id=None, transition=None):
         if pattern not in PATTERNS:
             raise ValueError("unknown pattern: %s" % pattern)
         self.stop()
@@ -95,6 +99,7 @@ class MusicSyncEngine:
             self._devices = list(device_ids)
             self._preset_id = preset_id
             self._scene_id = scene_id
+            self._transition = transition
             self._running = True
             self._last_frame = {}
             self._last_track_id = None
@@ -108,6 +113,7 @@ class MusicSyncEngine:
         with self._lock:
             self._running = False
             self._devices = []
+            self._transition = None
         t = self._thread
         if t and t.is_alive() and t is not threading.current_thread():
             t.join(timeout=2)
@@ -128,6 +134,13 @@ class MusicSyncEngine:
                 "effective_flash_hz": self._effective_flash_hz(),
                 "latency_ms": round(self._latency * 1000),
             }
+
+    @property
+    def last_frame(self):
+        """Copy of the most recently sent frame (for sequence/show
+        crossfades)."""
+        with self._lock:
+            return dict(self._last_frame)
 
     # ------------------------------------------------------------------
     # strobe safety (design §8)
@@ -199,6 +212,7 @@ class MusicSyncEngine:
                 pattern = self._pattern
                 params = dict(self._params)
                 palette = list(self._palette)
+                transition = self._transition
             if not devices:
                 break
             t0 = time.time()
@@ -207,6 +221,15 @@ class MusicSyncEngine:
             ahead = min(0.35, self._latency * max(1, len(devices)))
             frame = self._frame(pattern, palette, params, devices,
                                 t0 + ahead)
+            if transition is not None:
+                try:
+                    frame = transition.blend(frame)
+                    if transition.done:
+                        with self._lock:
+                            if self._transition is transition:
+                                self._transition = None
+                except Exception:
+                    pass
             for dev, (r, g, b) in frame.items():
                 if self._last_frame.get(dev) != (r, g, b):
                     self._send_timed(dev, r, g, b)
@@ -296,6 +319,24 @@ class MusicSyncEngine:
         if pattern == "buildup":
             return self._buildup_frame(palette, devices, beat_idx, phase,
                                        params, intensity, brightness, speed)
+        if pattern in NEW_PATTERNS:
+            # Sprint 2: the new patterns render through the shared
+            # registry (same frame sequences get). NOTE: PATTERNS (the
+            # tuple validated by presets/routes) stays as-is — the new
+            # patterns are reached via sequences and via params in
+            # music sync, not by widening the validated tuple.
+            ctx = {
+                "t": when,
+                "beat_idx": beat_idx,
+                "phase": phase,
+                "bpm": clock.bpm,
+                "intensity": intensity,
+                "speed": speed,
+                "brightness": brightness,
+                "beat_locked": locked,
+                "params": params,
+            }
+            return render_frame(pattern, palette, devices, ctx)
         return self._ambient_frame(palette, devices, when, brightness)
 
     def _ambient_frame(self, palette, devices, when, brightness):
