@@ -23,9 +23,13 @@ services:
     network_mode: host
     restart: unless-stopped
     volumes:
-      - ./ma-data:/data
+      # Volume paths are overridable via environment variables so Portainer
+      # (which cannot use relative bind mounts in CE git stacks) can point
+      # them at absolute host paths — set MA_DATA_DIR / MUSIC_DIR as stack
+      # environment variables. Defaults keep plain `docker compose` working.
+      - ${MA_DATA_DIR:-./ma-data}:/data
       # Local music library (read-only). Adjust to where yours lives:
-      - /mnt/user/music:/music:ro
+      - ${MUSIC_DIR:-/mnt/user/music}:/music:ro
     environment:
       - TZ=America/New_York
 
@@ -34,7 +38,8 @@ services:
     network_mode: host
     restart: unless-stopped
     volumes:
-      - ./data:/app/data
+      # See the MA_DATA_DIR note above — GOVEE_DATA_DIR is the same idea.
+      - ${GOVEE_DATA_DIR:-./data}:/app/data
     environment:
       # Music Assistant (required for music sync + presets):
       # MA_URL is the websocket endpoint; MA_TOKEN is a long-lived
