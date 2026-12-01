@@ -60,6 +60,14 @@ from patterns import PATTERN_DEFS, NEW_PATTERNS as NEW_SCENE_PATTERNS
 from scheduler import ScheduleStore, Scheduler, get_tzinfo
 from show_state import ShowStateMachine
 
+# Sprint 4 (layout / preview / custom scenes): pure modules — a
+# missing one must fail loudly at startup, never silently degrade.
+from layout import LayoutStore, zones_with_regions
+from preview import Previewer
+from custom_scenes import (CustomScenesStore, as_scene,
+                           public as custom_scene_public)
+
+
 # Paths are plain source-tree paths: the app runs from source inside
 # its Docker container (see Dockerfile), and from source when run
 # directly for development.
@@ -585,6 +593,11 @@ def refresh_devices():
 def index():
     return send_from_directory(STATIC_DIR, "index.html")
 
+@app.route("/guest")
+def guest():
+    return send_from_directory(STATIC_DIR, "guest.html")
+
+
 
 @app.route("/api/devices", methods=["GET"])
 def api_devices():
@@ -721,10 +734,50 @@ def api_scenes():
             "palette": ["#%02x%02x%02x" % c for c in s["palette"]],
             "pattern": s["pattern"], "speed": s["speed"],
         })
+    for custom in custom_scenes_store.list():
+        out.append(custom_scene_public(custom))
+    return jsonify(out)
+def api_scenes():
+    out = []
+    for s in SCENES:
+        out.append({
+            "id": s["id"], "name": s["name"], "category": s["category"],
+            "description": s["description"],
+            "palette": ["#%02x%02x%02x" % c for c in s["palette"]],
+            "pattern": s["pattern"], "speed": s["speed"],
+        })
     return jsonify(out)
 
 
 @app.route("/api/scenes/start", methods=["POST"])
+def api_scene_start():
+    body = request.get_json(force=True)
+    scene_id = body.get("scene")
+    scene = next((s for s in SCENES if s["id"] == scene_id), None)
+    if scene is None:
+        custom = custom_scenes_store.get(scene_id)
+        if custom is not None:
+            scene = as_scene(custom)
+    if not scene:
+        return jsonify({"error": "unknown scene"}), 404
+    transition, err = _parse_transition(body)
+    if err:
+        return jsonify({"error": err}), 400
+    with devices_lock:
+        dev_ids = body.get("devices") or list(devices.keys())
+    effects.stop_all()                # scenes take over from any running effects
+    music_sync.stop()
+    auto_choreographer.stop()
+    sequence_engine.stop()
+    show_runner.stop()
+    # turn everything on first so the scene is visible
+    for d in dev_ids:
+        with devices_lock:
+            dev = devices.get(d)
+        if dev:
+            udp_send(dev["ip"], cmd_turn(1), timeout=0.5)
+    engine.start(scene, dev_ids, body.get("speed"), transition=transition)
+    return jsonify({"ok": True, "scene": scene_id})
 def api_scene_start():
     body = request.get_json(force=True)
     scene_id = body.get("scene")
@@ -755,6 +808,31 @@ def api_scene_start():
 def api_scene_stop():
     engine.stop()
     _note_show_stopped()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/scenes", methods=["POST"])
+def api_scenes_create():
+    scene, err = custom_scenes_store.create(request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(custom_scene_public(scene)), 201
+
+
+@app.route("/api/scenes/<sid>", methods=["PUT"])
+def api_scenes_update(sid):
+    scene, err = custom_scenes_store.update(sid,
+                                            request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), \
+            404 if err == "unknown custom scene" else 400
+    return jsonify(custom_scene_public(scene))
+
+
+@app.route("/api/scenes/<sid>", methods=["DELETE"])
+def api_scenes_delete(sid):
+    if not custom_scenes_store.delete(sid):
+        return jsonify({"error": "unknown custom scene"}), 404
     return jsonify({"ok": True})
 
 
@@ -795,6 +873,29 @@ def api_status():
     _sync_scheduler()
     with devices_lock:
         count = len(devices)
+    layout = layout_store.get()
+    return jsonify({"devices": count, "scene": engine.status(),
+                    "effects": effects.status(),
+                    "rooms": len(rooms), "zones": len(zones),
+                    "sync": sync_status_public(),
+                    "music_sync": music_sync.status(),
+                    "ma": ma_client.status(),
+                    "presets": len(presets_store.list()),
+                    "sequences": sequence_engine.status(),
+                    "shows": show_runner.status(),
+                    "schedule": scheduler.status(),
+                    "show_state": show_state.status(),
+                    "layout": {"regions": len(layout.get("regions", [])),
+                               "lights": len(layout.get("lights", {})),
+                               "outline": layout.get("outline")},
+                    "custom_scenes": len(custom_scenes_store.list()),
+                    "preview": previewer.last or
+                    {"devices": {}, "source": "idle", "frame_id": 0}})
+def api_status():
+    _sync_show_runner()
+    _sync_scheduler()
+    with devices_lock:
+        count = len(devices)
     return jsonify({"devices": count, "scene": engine.status(),
                     "effects": effects.status(),
                     "rooms": len(rooms), "zones": len(zones),
@@ -806,6 +907,46 @@ def api_status():
                     "shows": show_runner.status(),
                     "schedule": scheduler.status(),
                     "show_state": show_state.status()})
+
+
+def _preview_frames():
+    """Engine frames for the preview, highest priority first.
+
+    Only a running engine counts — a stopped engine's last frame is
+    stale (same rule as _current_frame). A show runs through the
+    SequenceEngine, so the sequence frame is passed under both the
+    "sequence" and the "show" keys. Effects expose no last_frame
+    (EffectEngine has no frame to read), so the effects tier is {}
+    until one lands; the preview then falls through to idle while
+    an effect runs.
+    """
+    frames = {"music_sync": {}, "sequence": {}, "show": {},
+              "scene": {}, "effects": {}}
+    try:
+        if music_sync.status().get("running"):
+            frames["music_sync"] = _engine_last_frame(music_sync)
+    except Exception:
+        pass
+    try:
+        if sequence_engine.status().get("running"):
+            frames["sequence"] = _engine_last_frame(sequence_engine)
+            frames["show"] = frames["sequence"]
+    except Exception:
+        pass
+    try:
+        if engine.status().get("active"):
+            frames["scene"] = _engine_last_frame(engine)
+    except Exception:
+        pass
+    return frames
+
+
+@app.route("/api/preview", methods=["GET"])
+def api_preview():
+    with devices_lock:
+        known = [dict(d) for d in devices.values()]
+    return jsonify(previewer.build(_preview_frames(), layout_store.get(),
+                                   known))
 
 
 # ----------------------------------------------------------------------------
@@ -844,6 +985,40 @@ def save_store():
 
 
 load_store()
+
+# ----------------------------------------------------------------------------
+# Sprint 4 (layout / preview / custom scenes) stores.
+#
+# Layout and custom-scene stores live in data/ like the other
+# stores; the previewer is in-memory only (its frame_id resets on
+# restart — the UI treats frame_id 0 as a fresh baseline).
+# ----------------------------------------------------------------------------
+
+def _layout_zone_sync(dev_id, zone_id, region_zone_ids):
+    """Move a placed light between zones (called by LayoutStore).
+
+    Removes the light from every region-zone, adds it to zone_id
+    when given, and saves through the same save_store() the zone
+    routes use. A region naming a zone that no longer exists is
+    skipped — the layout still records the zone_id.
+    """
+    with store_lock:
+        for zid in region_zone_ids:
+            zone = zones.get(zid)
+            if zone and dev_id in zone.get("device_ids", []):
+                zone["device_ids"].remove(dev_id)
+        if zone_id:
+            zone = zones.get(zone_id)
+            if zone and dev_id not in zone.get("device_ids", []):
+                zone["device_ids"].append(dev_id)
+        save_store()
+
+
+layout_store = LayoutStore(os.path.join(DATA_DIR, "layout.json"),
+                           zone_sync=_layout_zone_sync)
+custom_scenes_store = CustomScenesStore(
+    os.path.join(DATA_DIR, "custom_scenes.json"))
+previewer = Previewer()
 
 
 # ----------------------------------------------------------------------------
@@ -1395,6 +1570,55 @@ def api_zones_delete(gid):
         del zones[gid]
         save_store()
     return jsonify({"ok": True})
+
+
+@app.route("/api/layout", methods=["GET"])
+def api_layout_get():
+    return jsonify(layout_store.get())
+
+
+@app.route("/api/layout", methods=["PUT"])
+def api_layout_put():
+    layout, err = layout_store.put(request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(layout)
+
+
+@app.route("/api/layout/lights/<dev_id>/place", methods=["POST"])
+def api_layout_place(dev_id):
+    with devices_lock:
+        dev = devices.get(dev_id)
+    if not dev:
+        return jsonify({"error": "unknown device"}), 404
+    body = request.get_json(force=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "body must be an object"}), 400
+    x, y = body.get("x"), body.get("y")
+    if isinstance(x, bool) or isinstance(y, bool) or \
+            not isinstance(x, (int, float)) or \
+            not isinstance(y, (int, float)) or \
+            not 0 <= x <= 100 or not 0 <= y <= 100:
+        return jsonify({"error": "x/y must be numbers in [0, 100]"}), 400
+    try:
+        result = layout_store.place_light(dev_id, x, y)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    zone_name = None
+    if result["zone_id"]:
+        with store_lock:
+            zone = zones.get(result["zone_id"])
+        zone_name = zone["name"] if zone else None
+    return jsonify({"dev_id": result["dev_id"], "x": result["x"],
+                    "y": result["y"], "zone_id": result["zone_id"],
+                    "zone_name": zone_name})
+
+
+@app.route("/api/layout/zones", methods=["GET"])
+def api_layout_zones():
+    with store_lock:
+        zone_list = list(zones.values())
+    return jsonify(zones_with_regions(layout_store.get(), zone_list))
 
 
 @app.route("/api/rooms/<gid>/power", methods=["POST"])

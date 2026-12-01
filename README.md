@@ -223,6 +223,26 @@ audio-analysis API to new apps in November 2024).
   (`GET /api/plexamp/status`, `POST /api/plexamp/config`; config in
   `data/plexamp.json` or `PLEX_URL`/`PLEX_TOKEN`, off by default).
   See `plexamp.py`.
+- **Layout, preview & scene builder** (Sprint 4): a 2D layout
+  (`/api/layout`, `data/layout.json`) holds the house/yard outline,
+  zone regions, and light positions — dragging a light into a region
+  joins that zone; outside every region it is unzoned, never lost.
+  The live preview (`GET /api/preview`) reports exactly what the
+  bridge is sending to the lights, frame for frame
+  (`{devices: {id: [r, g, b] | null}, source, frame_id}`), read-only
+  — it never drives the lights. The visual scene builder (Scenes tab)
+  builds scenes from palettes and patterns with a live canvas
+  preview and saves them as custom scenes (`POST /api/scenes`;
+  built-ins stay read-only). The show-night dashboard (top of Show
+  Control) puts now-playing, up-next, lights, and big start/stop on
+  one dark-first phone screen. See `layout.py`, `preview.py`,
+  `custom_scenes.py`.
+- **Guest view** (`/guest`): a read-only page for visitors — what is
+  playing, the schedule, the show state, and a row of light dots.
+  It polls only GET endpoints, has no buttons, inputs, or forms,
+  and is public-by-link by design (anyone on the home network with
+  the link can see the show, nobody can change anything). Share it
+  from the dashboard's "Share guest link" button.
 
 ## Presets
 
@@ -321,6 +341,13 @@ flash rate before it starts.
 | POST | `/api/schedule/enable`, `/api/schedule/disable` | re-arm (clears disarm + hold) / disarm the scheduler |
 | GET/POST | `/api/show-state` | get / set the house state (`off` / `attract` / `show`; 400 on illegal transition) |
 | POST | `/api/emergency-stop` | halt every engine, land a calm static frame, disarm the scheduler |
+| GET | `/guest` | read-only guest page (no auth, no controls — public by link) |
+| GET/PUT | `/api/layout` | whole layout document (outline, regions, light positions) |
+| POST | `/api/layout/lights/<id>/place` | place a light `{"x", "y"}` → zone it lands in (or `null`) |
+| GET | `/api/layout/zones` | zones with their regions attached |
+| GET | `/api/preview` | live preview frame `{devices, source, frame_id}` (read-only) |
+| POST | `/api/scenes` | create a custom scene (201; 400 on bad pattern/palette/speed) |
+| PUT/DELETE | `/api/scenes/<id>` | update / delete a custom scene (404 for built-ins) |
 | GET/POST | `/api/plexamp/status`, `/api/plexamp/config` | Plexamp direct-follow status / config (`server_url`, `token`, `player_name`, `enabled`; token never echoed back) |
 | POST | `/api/music/analyze` | `{"path"}` analyse one local file (aubio) |
 | POST/GET | `/api/music/scan` | start / check a library analysis scan `{"root"}` |

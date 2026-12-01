@@ -1,6 +1,6 @@
 # Govee LAN Bridge — Sprint Plan: Professional Holiday Light Display Controller
 
-Date: 2026-12-01. Status: plan, not started.
+Date: 2026-12-01. Status: Sprints 2–4 done and pushed; Sprint 1 is Michael's; Sprint 5 remains.
 Goal: develop the bridge from a working home controller into a
 professional-grade lighting display controller — a show that runs
 itself, looks choreographed rather than random, and never leaves the
@@ -168,6 +168,8 @@ Effort: ~2 weeks. Dependencies: Sprint 2 (sequences to schedule),
 Sprint 1 (safe state). Out of scope: visual preview, multi-bridge.
 
 ## Sprint 4 — "See it before you hang it" (visualizer & interface)
+
+**DONE 1 Dec 2026:** 2D layout editor (house/yard outline, zone regions, drag-to-place lights, zone membership follows placement), live preview (`GET /api/preview`, read-only frame-for-frame colour snapshot), visual scene builder (palettes + patterns, custom scenes CRUD), show-night dashboard, read-only guest view (`/guest`), reduced-motion toggle, keyboard navigation, accessibility pass (labels, aria-labels, strobe confirm before preset play). 400 tests all passing, verified live on port 8055.
 
 Goal: design the show on screen, then trust it outside.
 

@@ -81,7 +81,7 @@
   .row label { font-size: 12px; color: var(--muted); width: 74px; flex-shrink: 0; }
   input[type=range] { flex: 1; accent-color: var(--accent); height: 28px; cursor: pointer; }
   .swatches { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  .swatch { width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+  .swatch { width: 30px; height: 30px; border-radius: 50%; cursor: pointer; padding: 0;
     border: 2px solid transparent; transition: transform .15s; }
   .swatch:hover { transform: scale(1.15); }
   .swatch.sel { border-color: #fff; }
@@ -343,6 +343,71 @@
     min-height: 56px; font-family: inherit; resize: vertical;
   }
 
+
+  /* ---- Sprint 4: nav, layout, scene builder, dashboard, reduced motion ---- */
+  #main-nav { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 20px 0;
+    max-width: 1060px; margin: 0 auto; }
+  #main-nav a { background: var(--card2); border: 1px solid var(--border); color: var(--text);
+    padding: 9px 14px; border-radius: 10px; cursor: pointer; font-size: 13px;
+    text-decoration: none; display: inline-block; }
+  #main-nav a:hover { border-color: var(--accent); }
+  #reduce-motion-toggle { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+
+  /* Layout tab */
+  .layout-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 10px; margin-top: 12px; }
+  #layout-canvas { width: 100%; height: auto; display: block; border-radius: 10px;
+    background: #0a0e14; touch-action: none; cursor: crosshair; }
+  #layout-canvas:focus { outline: 3px solid var(--accent2); outline-offset: 2px; }
+  .seq-step:focus { outline: 3px solid #fff; outline-offset: 1px; }
+  :focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+  /* Scene builder */
+  #scene-builder .form input[type=text] { margin-bottom: 10px; }
+  .pal-preset { display: inline-flex; align-items: center; gap: 6px; background: var(--card2);
+    border: 1px solid var(--border); color: var(--text); font-size: 12px; font-weight: 600;
+    padding: 7px 12px; border-radius: 20px; cursor: pointer; min-height: 36px; }
+  .pal-preset:hover, .pal-preset.sel { border-color: var(--accent); }
+  .pal-preset .dots { display: inline-flex; }
+  .pal-preset .dots i { width: 14px; height: 14px; border-radius: 50%; display: inline-block;
+    margin-left: -4px; border: 1px solid rgba(255,255,255,.4); }
+  .pal-preset .dots i:first-child { margin-left: 0; }
+  .strobe-banner { background: #2a1e00; border: 2px solid #ffb000; color: #ffd97a;
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.55; margin: 10px 0; }
+  .strobe-banner label { display: block; margin-top: 8px; font-size: 13px; cursor: pointer; }
+  .strobe-banner input[type=checkbox] { width: 18px; height: 18px; accent-color: #ffb000;
+    vertical-align: -3px; margin-right: 6px; }
+
+  /* Show-night dashboard */
+  #showcontrol-dashboard { background: #000; border: 2px solid var(--border); border-radius: 20px;
+    padding: 18px; margin-top: 14px; }
+  #showcontrol-dashboard h3 { font-size: 16px; margin-bottom: 14px; letter-spacing: .4px; }
+  .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .dash-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+  .dash-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); }
+  .dash-big { font-size: 19px; font-weight: 700; margin-top: 6px; line-height: 1.3;
+    overflow-wrap: anywhere; }
+  .dash-sub { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.5;
+    overflow-wrap: anywhere; }
+  .dash-controls { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+  .bigbtn { border: none; border-radius: 14px; cursor: pointer; font-size: 18px; font-weight: 800;
+    letter-spacing: .5px; padding: 18px 28px; min-height: 60px; min-width: 160px; }
+  .bigbtn.start { background: #2ecc71; color: #062b16; }
+  .bigbtn.stop { background: #ff3b3b; color: #fff; }
+  #share-guest-link-btn { min-height: 60px; font-size: 15px; padding: 12px 20px; }
+
+  /* Reduced motion: kill CSS animation/transition everywhere, and the
+     canvas preview honours it in JS (static frame, no pulsing). */
+  body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after {
+    animation: none !important; transition: none !important; }
+  body.reduce-motion .eq span { animation: none !important; }
+  body.reduce-motion #estop-btn.armed { animation: none !important; }
+
+  @media (max-width: 640px) {
+    .bigbtn { flex: 1 1 100%; }
+    #layout-canvas { min-height: 260px; }
+  }
+
 </style>
 </head>
 <body>
@@ -350,7 +415,18 @@
 <header>
   <h1><img src="/favicon.svg" alt="" style="width:30px;height:30px;border-radius:8px;vertical-align:-6px;margin-right:6px"><span class="hue">Govee</span> Hue</h1>
   <div id="conn"><span class="dot"></span><span id="conn-text">connecting…</span></div>
+  <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap" title="Turn off animations and pulsing previews"><input type="checkbox" id="reduce-motion-toggle"> Reduce motion</label>
+
 </header>
+<nav id="main-nav" aria-label="Sections">
+    <a href="#layout-section">🗺️ Layout</a>
+    <a href="#scene-builder">🎨 Scene builder</a>
+    <a href="#showcontrol-dashboard">🎛️ Show dashboard</a>
+    <a href="#sequences">🎬 Sequences</a>
+    <a href="#shows">🎭 Shows</a>
+    <a href="#sched-next-box">🗓️ Schedule</a>
+  </nav>
+
 
 <main>
   <h2><span class="emo"></span>Lights <span class="count" id="light-count">0</span></h2>
@@ -360,8 +436,8 @@
     <button class="btn" onclick="allPower(false)">All off</button>
   </div>
   <div class="manual">
-    <input id="manual-ip" placeholder="Manual IP (e.g. 192.168.10.61) — if multicast can't reach a light">
-    <input id="manual-name" placeholder="Name (optional)" style="max-width:180px">
+    <input id="manual-ip" aria-label="Manual IP" placeholder="Manual IP (e.g. 192.168.10.61) — if multicast can't reach a light">
+    <input id="manual-name" aria-label="Name (optional)" placeholder="Name (optional)" style="max-width:180px">
     <button class="btn" onclick="addManual()">Add</button>
   </div>
   <div style="height:14px"></div>
@@ -371,7 +447,7 @@
   <div class="grid" id="rooms"></div>
   <div class="form" id="room-form">
     <h3 id="room-form-title">Add a room</h3>
-    <input type="text" id="room-name" placeholder="Room name (e.g. Living Room)">
+    <input type="text" id="room-name" aria-label="Room name" placeholder="Room name (e.g. Living Room)">
     <div class="checks" id="room-checks"></div>
     <button class="btn" onclick="saveSpace('room')">Save room</button>
     <button class="btn" onclick="cancelSpaceEdit('room')" id="room-cancel" style="display:none">Cancel edit</button>
@@ -381,7 +457,7 @@
   <div class="grid" id="zones"></div>
   <div class="form" id="zone-form">
     <h3 id="zone-form-title">Add a zone</h3>
-    <input type="text" id="zone-name" placeholder="Zone name (e.g. Downstairs)">
+    <input type="text" id="zone-name" aria-label="Zone name" placeholder="Zone name (e.g. Downstairs)">
     <div class="checks" id="zone-checks"></div>
     <button class="btn" onclick="saveSpace('zone')">Save zone</button>
     <button class="btn" onclick="cancelSpaceEdit('zone')" id="zone-cancel" style="display:none">Cancel edit</button>
@@ -389,20 +465,62 @@
       excluded. Deleting a room or zone never deletes lights.</div>
   </div>
 
+  <section id="layout-section" aria-label="House layout">
+  <h2>🗺️ Layout <span class="count" id="layout-count">0</span></h2>
+  <div class="note">Drag a light onto the house / yard outline — drop it and it joins that
+    zone. Tap a zone region to select it. Markers show the live colour the bridge is
+    sending right now (polls <b>/api/preview</b> every 500&nbsp;ms while this section is
+    on screen). On a phone, drag with one finger; with a keyboard, focus the canvas
+    and use the arrow keys to move the selected light (Shift = 5 units, saved on key-up).</div>
+  <div class="layout-wrap">
+    <canvas id="layout-canvas" width="1000" height="600" tabindex="0" role="application"
+      aria-label="House layout canvas. Arrow keys move the selected light; Shift moves it 5 units."></canvas>
+  </div>
+  <div class="kv" id="layout-preview-source" style="margin-top:10px">Live preview: waiting for the bridge…</div>
+  <div class="kv" id="layout-selected" aria-live="polite">Tap a light or a zone region to select it.</div>
+  <div class="toolbar">
+    <button class="btn" onclick="loadLayout()">↻ Reload layout</button>
+    <button class="btn" onclick="saveLayout()">💾 Save layout</button>
+  </div>
+  <div class="form" id="layout-zone-form">
+    <h3 id="layout-zone-form-title">Add a zone region</h3>
+    <input type="hidden" id="layout-editing-region" value="">
+    <input type="text" id="layout-zone-name" placeholder="Region name (e.g. Front yard)">
+    <div class="row"><label for="layout-zone-link">Zone</label>
+      <select id="layout-zone-link"><option value="">No zone (region only)</option></select></div>
+    <div class="row"><label for="layout-zone-x">X</label>
+      <input type="number" id="layout-zone-x" min="0" max="100" value="10">
+      <label style="width:auto">Y</label>
+      <input type="number" id="layout-zone-y" min="0" max="100" value="10">
+      <label style="width:auto">W</label>
+      <input type="number" id="layout-zone-w" min="0" max="100" value="30">
+      <label style="width:auto">H</label>
+      <input type="number" id="layout-zone-h" min="0" max="100" value="20"></div>
+    <div class="toolbar" style="margin-top:0">
+      <button class="btn" onclick="saveLayoutRegion()">Save region</button>
+      <button class="btn" onclick="deleteLayoutRegion()" id="layout-zone-delete" style="display:none">Delete region</button>
+      <button class="btn" onclick="cancelLayoutRegionEdit()">Cancel</button>
+    </div>
+    <div class="note">Regions created here are rectangles (x / y / w / h in 0–100 layout
+      units). Polygon regions from the bridge still display and can be selected, but
+      cannot be reshaped in this UI.</div>
+  </div>
+  </section>
+
   <h2>🎵 Spotify Sync <span class="count" id="sync-count">off</span></h2>
   <div class="syncbox">
     <div id="sync-status" class="note">Checking Spotify…</div>
     <div id="sync-track"></div>
-    <div class="row"><label>Target</label>
+    <div class="row"><label for="sync-target">Target</label>
       <select id="sync-target"></select></div>
-    <div class="row"><label>Intensity</label>
+    <div class="row"><label for="sync-intensity">Intensity</label>
       <select id="sync-intensity">
         <option value="subtle">Subtle</option>
         <option value="moderate" selected>Moderate</option>
         <option value="high">High</option>
         <option value="intense">Intense</option>
       </select></div>
-    <div class="row"><label>Palette</label>
+    <div class="row"><label for="sync-palette">Palette</label>
       <select id="sync-palette">
         <option value="auto" selected>Auto — album art, else rotate</option>
         <option value="Miami">Miami</option>
@@ -411,7 +529,7 @@
         <option value="Ocean">Ocean</option>
         <option value="Party">Party</option>
       </select></div>
-    <div class="row"><label>Brightness</label>
+    <div class="row"><label for="sync-brightness">Brightness</label>
       <input type="range" id="sync-brightness" min="10" max="100" value="100"></div>
     <div class="toolbar">
       <button class="btn" id="sync-start-btn" onclick="syncStart()">▶ Start sync</button>
@@ -426,6 +544,49 @@
   </div>
 
   <div id="scenes"></div>
+  <section id="scene-builder" aria-label="Visual scene builder">
+  <h2>🎨 Scene builder</h2>
+  <div class="form" id="builder-form">
+    <h3 id="builder-form-title">Build a scene — pick a palette and a pattern, no JSON</h3>
+    <input type="hidden" id="builder-editing-id" value="">
+    <input type="text" id="builder-name" placeholder="Scene name (e.g. Christmas Eve Glow)">
+    <div class="row"><label for="builder-category">Category</label>
+      <select id="builder-category">
+        <option value="christmas">Christmas</option>
+        <option value="halloween">Halloween</option>
+        <option value="everyday">Everyday</option>
+      </select></div>
+    <div class="row"><label for="builder-pattern">Pattern</label>
+      <select id="builder-pattern"><option value="">Loading patterns…</option></select></div>
+    <div class="note" id="builder-pattern-desc">Pick a pattern to see what it does.</div>
+    <div class="note" id="builder-pattern-flags"></div>
+    <div class="strobe-banner" id="builder-strobe-warn" style="display:none">⚠️ <b>Flashing pattern.</b>
+      This pattern flashes. Strobe is opt-in only — it stays off by default and is capped
+      by the engine (4&nbsp;Hz default, 8&nbsp;Hz hard), and it auto-disables if beat lock is lost.
+      The scene will play <b>without</b> strobe unless you confirm below.
+      <label><input type="checkbox" id="builder-strobe-ack"> I understand this pattern flashes — allow it for this scene's preview and playback.</label></div>
+    <div class="row"><label>Palette</label>
+      <span id="builder-palettes" style="display:flex;gap:8px;flex-wrap:wrap"></span></div>
+    <div class="pal-row" id="builder-colors"></div>
+    <div class="toolbar" style="margin-top:0">
+      <button class="btn" onclick="builderAddColor()">＋ Colour</button>
+      <span class="note" style="margin-top:0">Up to 8 colours. Tap a swatch to change it.</span></div>
+    <div class="row"><label for="builder-speed">Speed</label>
+      <input type="range" id="builder-speed" min="0" max="100" value="60" oninput="$('builder-speed-v').textContent=(this.value/100).toFixed(2)"> <span id="builder-speed-v">0.60</span></div>
+    <div class="row"><label for="builder-intensity">Intensity</label>
+      <input type="range" id="builder-intensity" min="0" max="100" value="80" oninput="$('builder-intensity-v').textContent=(this.value/100).toFixed(2)"> <span id="builder-intensity-v">0.80</span></div>
+    <div class="toolbar">
+      <button class="btn" id="builder-preview-btn" onclick="builderTogglePreview()">▶ Preview on layout</button>
+      <button class="btn" id="builder-save-btn" onclick="builderSave()">💾 Save scene</button>
+      <button class="btn" id="builder-play-btn" onclick="builderPlayOnLights()">▶ Play on lights</button>
+      <button class="btn" id="builder-new-btn" onclick="builderReset()">＋ New scene</button>
+      <button class="btn danger" id="builder-delete-btn" onclick="builderDelete()" style="display:none">Delete custom scene</button>
+    </div>
+    <div class="note" id="builder-status" aria-live="polite">Preview animates on the layout
+      canvas only — it never drives the real lights. “Play on lights” starts the saved scene.</div>
+  </div>
+  </section>
+
 
   <h2>🎵 Presets <span class="count" id="preset-count">0</span></h2>
   <div class="toolbar" id="preset-filters">
@@ -437,14 +598,14 @@
   <div class="grid" id="presets"></div>
   <div class="form" id="preset-form">
     <h3 id="preset-form-title">Add a preset</h3>
-    <input type="text" id="preset-name" placeholder="Preset name (e.g. Friday Night Kitchen)">
-    <div class="row"><label>Playlist</label>
+    <input type="text" id="preset-name" aria-label="Preset name" placeholder="Preset name (e.g. Friday Night Kitchen)">
+    <div class="row"><label for="preset-playlist">Playlist</label>
       <select id="preset-playlist"></select></div>
-    <div class="row"><label>Player</label>
+    <div class="row"><label for="preset-player">Player</label>
       <select id="preset-player"></select></div>
-    <div class="row"><label>Scene</label>
+    <div class="row"><label for="preset-scene">Scene</label>
       <select id="preset-scene"></select></div>
-    <div class="row"><label>Pattern</label>
+    <div class="row"><label for="preset-pattern">Pattern</label>
       <select id="preset-pattern">
         <option value="pulse">Pulse — brightness follows the music</option>
         <option value="chase">Chase — a step per beat</option>
@@ -454,9 +615,9 @@
       </select></div>
     <div class="row"><label>Strobe</label>
       <label style="font-size:13px"><input type="checkbox" id="preset-strobe"> Enable strobe (opt-in; capped at 4 Hz, 8 Hz hard)</label></div>
-    <div class="row"><label>Target</label>
+    <div class="row"><label for="preset-target">Target</label>
       <select id="preset-target"></select></div>
-    <input type="text" id="preset-tags-input" placeholder="Tags, comma-separated (e.g. party, kitchen)">
+    <input type="text" id="preset-tags-input" aria-label="Tags, comma-separated" placeholder="Tags, comma-separated (e.g. party, kitchen)">
     <button class="btn" onclick="savePreset()">Save preset</button>
     <button class="btn" onclick="cancelPresetEdit()" id="preset-cancel" style="display:none">Cancel edit</button>
     <div class="note">A preset starts its playlist on its Music Assistant player and its light show together. Strobe is off unless you tick it — see the safety note in the README.</div>
@@ -468,7 +629,7 @@
     <button class="btn" onclick="newSequence()">＋ New sequence</button>
     <button class="btn" onclick="$('seq-import-file').click()">⇪ Import JSON</button>
     <input type="file" id="seq-import-file" accept=".json,application/json" style="display:none" onchange="importSequenceFile(this)">
-    <select id="seq-tag-filter" onchange="setSeqFilter(this.value, seqFilter.favorite)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
+    <select id="seq-tag-filter" aria-label="Filter sequences by tag" onchange="setSeqFilter(this.value, seqFilter.favorite)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
       <option value="">All tags</option>
     </select>
     <button class="btn" id="seq-fav-toggle" onclick="setSeqFilter(seqFilter.tag, !seqFilter.favorite)">☆ Favourites only</button>
@@ -478,21 +639,21 @@
 
   <div class="seq-editor" id="seq-editor" style="display:none">
     <h3 id="seq-editor-title" style="font-size:14px;margin-bottom:10px">Sequence editor</h3>
-    <div class="row"><label>Name</label><input type="text" id="seq-name" placeholder="Sequence name" oninput="seqDirty()"></div>
-    <div class="row"><label>BPM (optional)</label><input type="number" id="seq-bpm" min="40" max="240" step="1" placeholder="—" oninput="seqDirty()">
+    <div class="row"><label for="seq-name">Name</label><input type="text" id="seq-name" placeholder="Sequence name" oninput="seqDirty()"></div>
+    <div class="row"><label for="seq-bpm">BPM (optional)</label><input type="number" id="seq-bpm" min="40" max="240" step="1" placeholder="—" oninput="seqDirty()">
       <label style="width:auto">Total bars</label><input type="number" id="seq-bars" min="1" max="256" step="1" value="32" oninput="seqDirty()">
       <label style="width:auto">Favourite</label><input type="checkbox" id="seq-fav" onchange="seqDirty()"></div>
-    <div class="row"><label>Tags</label><input type="text" id="seq-tags-input" placeholder="Tags, comma-separated" oninput="seqDirty()">
+    <div class="row"><label for="seq-tags-input">Tags</label><input type="text" id="seq-tags-input" aria-label="Tags, comma-separated" placeholder="Tags, comma-separated" oninput="seqDirty()">
       <span class="dirty" id="seq-dirty" style="display:none">● Unsaved changes</span></div>
     <div class="toolbar">
       <button class="btn" onclick="saveSequence()">💾 Save</button>
       <button class="btn" onclick="playEditingSequence()">▶ Play</button>
       <button class="btn" onclick="stopSequence()">■ Stop</button>
-      <select id="seq-trans-type" title="Transition type" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
+      <select id="seq-trans-type" aria-label="Transition type" title="Transition type" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
         <option value="crossfade" selected>Crossfade</option>
         <option value="cut">Cut</option>
       </select>
-      <select id="seq-trans-beats" title="Transition length in beats" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
+      <select id="seq-trans-beats" aria-label="Transition length in beats" title="Transition length in beats" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
         <option value="1">1 beat</option>
         <option value="2" selected>2 beats</option>
         <option value="3">3 beats</option>
@@ -516,10 +677,10 @@
   <div class="grid" id="shows"></div>
   <div class="form" id="show-form">
     <h3 id="show-form-title">New show</h3>
-    <input type="text" id="show-name" placeholder="Show name (e.g. Christmas Eve Loop)">
+    <input type="text" id="show-name" aria-label="Show name" placeholder="Show name (e.g. Christmas Eve Loop)">
     <div class="row"><label>Loop</label>
       <label style="font-size:13px"><input type="checkbox" id="show-loop" checked> Loop the show</label></div>
-    <input type="text" id="show-tags-input" placeholder="Tags, comma-separated">
+    <input type="text" id="show-tags-input" aria-label="Tags, comma-separated" placeholder="Tags, comma-separated">
     <div id="show-items"></div>
     <div class="toolbar" style="margin-top:0">
       <button class="btn" onclick="addShowItem()">＋ Add item</button>
@@ -540,6 +701,29 @@
     <button class="btn state-btn" id="showstate-btn-show" onclick="setShowState('show')">Show</button>
     <button id="estop-btn" onclick="emergencyStopTap()">■ Emergency stop</button>
   </div>
+  <div id="showcontrol-dashboard" aria-label="Show-night dashboard">
+    <h3>🌙 Show-night dashboard</h3>
+    <div class="dash-grid">
+      <div class="dash-card"><div class="dash-label">Now playing</div>
+        <div class="dash-big" id="dash-now">—</div><div class="dash-sub" id="dash-now-sub">Checking…</div></div>
+      <div class="dash-card"><div class="dash-label">Up next</div>
+        <div class="dash-big" id="dash-next">—</div><div class="dash-sub" id="dash-next-sub">Checking…</div></div>
+      <div class="dash-card"><div class="dash-label">Lights</div>
+        <div class="dash-big" id="dash-lights">—</div><div class="dash-sub" id="dash-lights-sub">Checking…</div></div>
+      <div class="dash-card"><div class="dash-label">Schedule</div>
+        <div class="dash-big" id="dash-sched">—</div><div class="dash-sub" id="dash-sched-sub">Checking…</div></div>
+      <div class="dash-card"><div class="dash-label">Show state</div>
+        <div class="dash-big" id="dash-state">—</div><div class="dash-sub" id="dash-state-sub">Checking…</div></div>
+    </div>
+    <div class="dash-controls">
+      <button class="bigbtn start" id="dash-start-btn" onclick="dashStartShow()">▶ Start show</button>
+      <button class="bigbtn stop" id="dash-stop-btn" onclick="dashStopShow()">■ Stop show</button>
+      <button class="btn" id="share-guest-link-btn" onclick="shareGuestLink()">🔗 Share guest link</button>
+    </div>
+    <div class="note" id="guest-link-status" aria-live="polite"></div>
+    <div class="note" id="dash-updated"></div>
+  </div>
+
   <div class="note" id="showstate-note" style="margin-top:10px">Show state unknown — checking…</div>
   <div id="estop-status" class="note" style="display:none;margin-top:10px"></div>
   <div class="toolbar" id="rearm-row" style="display:none">
@@ -561,27 +745,27 @@
   <div class="grid" id="schedules"></div>
   <div class="form" id="sched-form">
     <h3 id="sched-form-title">Add a schedule entry</h3>
-    <input type="text" id="sched-name" placeholder="Entry name (e.g. December evenings)">
-    <div class="row"><label>Show</label>
+    <input type="text" id="sched-name" aria-label="Entry name" placeholder="Entry name (e.g. December evenings)">
+    <div class="row"><label for="sched-show">Show</label>
       <select id="sched-show"></select></div>
     <div class="row"><label>Enabled</label>
       <label style="font-size:13px"><input type="checkbox" id="sched-enabled" checked> Run on schedule</label></div>
-    <div class="row"><label>Start</label>
+    <div class="row"><label for="sched-start-type">Start</label>
       <select id="sched-start-type" onchange="schedTypeChanged('start')">
         <option value="time" selected>Fixed time</option>
         <option value="sunset">Sunset</option>
       </select>
       <input type="time" id="sched-start-time" value="17:30">
       <span id="sched-start-offset-row" style="display:none">offset
-        <input type="number" id="sched-start-offset" min="-180" max="180" step="5" value="30" title="Minutes after sunset (negative = before)"> min</span></div>
-    <div class="row"><label>Stop</label>
+        <input type="number" id="sched-start-offset" aria-label="Start offset in minutes" min="-180" max="180" step="5" value="30" title="Minutes after sunset (negative = before)"> min</span></div>
+    <div class="row"><label for="sched-stop-type">Stop</label>
       <select id="sched-stop-type" onchange="schedTypeChanged('stop')">
         <option value="time" selected>Fixed time</option>
         <option value="sunset">Sunset</option>
       </select>
       <input type="time" id="sched-stop-time" value="22:00">
       <span id="sched-stop-offset-row" style="display:none">offset
-        <input type="number" id="sched-stop-offset" min="-180" max="180" step="5" value="60" title="Minutes after sunset (negative = before)"> min</span></div>
+        <input type="number" id="sched-stop-offset" aria-label="Stop offset in minutes" min="-180" max="180" step="5" value="60" title="Minutes after sunset (negative = before)"> min</span></div>
     <div class="row"><label>Days</label>
       <span class="daypicks" id="sched-days">
         <label><input type="checkbox" value="0"> Sun</label>
@@ -593,12 +777,12 @@
         <label><input type="checkbox" value="6"> Sat</label>
       </span>
       <button class="btn" style="padding:4px 10px;font-size:12px" onclick="schedDaysAll()">Every day</button></div>
-    <div class="row"><label>Date range</label>
-      <input type="date" id="sched-date-from" title="First date (optional)">
+    <div class="row"><label for="sched-date-from">Date range</label>
+      <input type="date" id="sched-date-from" aria-label="First date" title="First date (optional)">
       <span style="font-size:13px;color:var(--muted)">to</span>
-      <input type="date" id="sched-date-to" title="Last date (optional)"></div>
+      <input type="date" id="sched-date-to" aria-label="Last date" title="Last date (optional)"></div>
     <div class="row"><label>Blackout dates</label></div>
-    <textarea class="sched-ta" id="sched-blackouts" placeholder="One date per line, YYYY-MM-DD — the show will not run on these dates"></textarea>
+    <textarea class="sched-ta" id="sched-blackouts" aria-label="Blackout dates, one per line" placeholder="One date per line, YYYY-MM-DD — the show will not run on these dates"></textarea>
     <div class="row" style="margin-top:10px"><label>Overrides</label>
       <button class="btn" style="padding:4px 10px;font-size:12px" onclick="addSchedOverride()">＋ Add override</button></div>
     <div id="sched-overrides"></div>
@@ -617,9 +801,9 @@
     <div class="kv" id="autodj-status">Auto-DJ is off. Start it while a track is playing and the engine picks patterns from the track's energy curve — verse → pulse, chorus → chase, drop → buildup + flashes.</div>
     <div class="kv" id="autodj-track" style="color:var(--muted)"></div>
     <div class="kv" id="autodj-segments" style="color:var(--muted)"></div>
-    <div class="row"><label>Target</label>
+    <div class="row"><label for="autodj-target">Target</label>
       <select id="autodj-target"></select></div>
-    <div class="row"><label>Palette</label>
+    <div class="row"><label for="autodj-palette">Palette</label>
       <select id="autodj-palette">
         <option value="auto" selected>Auto — album art, else rotate</option>
         <option value="Miami">Miami</option>
@@ -640,12 +824,12 @@
   <div id="plexamp-unavailable" class="empty" style="display:none">Plexamp API unavailable — the Plexamp endpoints are not responding yet.</div>
   <div class="syncbox" id="plexamp-box">
     <div class="kv" id="plexamp-status">Checking Plexamp…</div>
-    <div class="row"><label>Server URL</label>
-      <input type="url" id="plexamp-server" placeholder="http://plex-host:32400" style="flex:1"></div>
-    <div class="row"><label>Token</label>
-      <input type="password" id="plexamp-token" placeholder="Plex token (never shown back)" style="flex:1" autocomplete="off"></div>
-    <div class="row"><label>Player</label>
-      <input type="text" id="plexamp-player" placeholder="Player name (e.g. Living Room Plexamp)" style="flex:1"></div>
+    <div class="row"><label for="plexamp-server">Server URL</label>
+      <input type="url" id="plexamp-server" aria-label="Plexamp server URL" placeholder="http://plex-host:32400" style="flex:1"></div>
+    <div class="row"><label for="plexamp-token">Token</label>
+      <input type="password" id="plexamp-token" aria-label="Plex token" placeholder="Plex token (never shown back)" style="flex:1" autocomplete="off"></div>
+    <div class="row"><label for="plexamp-player">Player</label>
+      <input type="text" id="plexamp-player" aria-label="Player name" placeholder="Player name (e.g. Living Room Plexamp)" style="flex:1"></div>
     <div class="row"><label>Enabled</label>
       <label style="font-size:13px"><input type="checkbox" id="plexamp-enabled"> Follow Plexamp playback directly</label></div>
     <div class="toolbar">
@@ -665,7 +849,7 @@
 
 <div id="nowplaying">
   <span id="np-name">—</span>
-  <span class="speed">Speed <input type="range" id="np-speed" min="20" max="200" value="100" oninput="speedLive(this.value)"></span>
+  <span class="speed">Speed <input type="range" id="np-speed" aria-label="Scene speed" min="20" max="200" value="100" oninput="speedLive(this.value)"></span>
   <button id="np-stop" onclick="stopScene()">■ Stop</button>
 </div>
 
@@ -743,14 +927,14 @@ function renderLights() {
         <div class="bulb" id="bulb-${d.id}">💡</div>
         <div><div class="light-name">${esc(d.name)}</div>
         <div class="light-sub">${esc(d.model)} · ${esc(d.ip)}</div></div>
-        <label class="switch toggle"><input type="checkbox" id="tg-${d.id}" onchange="power('${d.id}', this.checked)"><span class="track"></span></label>
+        <label class="switch toggle"><input type="checkbox" id="tg-${d.id}" aria-label="Power for ${d.name}" onchange="power('${d.id}', this.checked)"><span class="track"></span></label>
       </div>
-      <div class="row"><label>Brightness</label>
+      <div class="row"><label for="br-${d.id}">Brightness</label>
         <input type="range" min="1" max="100" value="100" id="br-${d.id}"
           oninput="brightLive('${d.id}', this.value)" onchange="bright('${d.id}', this.value)"></div>
       <div class="swatches" id="sw-${d.id}">
-        ${PRESETS.map(c=>`<div class="swatch" style="background:${c}" title="${c}" onclick="setColor('${d.id}','${c}',this)"></div>`).join("")}
-        <input type="color" value="#ffffff" title="Custom colour"
+        ${PRESETS.map(c=>`<button type="button" class="swatch" style="background:${c}" title="${c}" aria-label="Colour ${c} for ${d.name}" aria-pressed="false" onclick="setColor('${d.id}','${c}',this)"></button>`).join("")}
+        <input type="color" value="#ffffff" title="Custom colour" aria-label="Custom colour for ${d.name}"
           onchange="setColor('${d.id}', this.value, null)">
       </div>
       <div class="fxrow"><label>Effects</label>
@@ -785,8 +969,8 @@ async function setColor(id, hex, el){
   stopSceneUI();
   clearEffect(id);
   const {r,g,b} = hex2rgb(hex);
-  document.querySelectorAll(`#sw-${CSS.escape(id)} .swatch`).forEach(s=>s.classList.remove("sel"));
-  if(el) el.classList.add("sel");
+  document.querySelectorAll(`#sw-${CSS.escape(id)} .swatch`).forEach(s=>{s.classList.remove("sel");s.setAttribute("aria-pressed","false");});
+  if(el){el.classList.add("sel");el.setAttribute("aria-pressed","true");}
   try{
     await api(`/api/devices/${encodeURIComponent(id)}/color`,{method:"POST",body:JSON.stringify({r,g,b})});
     paintCard(id, true, hex);
@@ -812,12 +996,14 @@ const CATS = [["halloween","Halloween"], ["christmas","Christmas"], ["everyday",
 async function loadScenes(){
   try{ scenes = await api("/api/scenes"); }catch(e){ scenes = []; }
   const host = $("scenes");
+  const customs = scenes.filter(s=>s.custom && !CATS.some(([cid])=>cid===s.category));
+  const customSection = customs.length ? `<div class="cat-custom"><h2>⭐ My scenes <span class="count">${customs.length}</span></h2><div class="grid">${customs.map(cardHTML).join("")}</div></div>` : "";
   host.innerHTML = CATS.map(([cid,label])=>{
     const list = scenes.filter(s=>s.category===cid);
     if(!list.length) return "";
     return `<div class="cat-${cid}"><h2><span class="emo"></span>${label} <span class="count">${list.length}</span></h2>
       <div class="grid">${list.map(cardHTML).join("")}</div></div>`;
-  }).join("");
+  }).join("") + customSection;
 }
 function cardHTML(s){
   const grad = `linear-gradient(135deg, ${s.palette.map((c,i)=>`${c} ${Math.round(i/(s.palette.length-1||1)*100)}%`).join(", ")})`;
@@ -829,6 +1015,8 @@ function cardHTML(s){
       <div class="scene-name">${esc(s.name)}</div>
       <div class="scene-desc">${esc(s.description)}</div>
       <div class="scene-foot"><span class="pill">${esc(s.pattern)}</span>
+        <button class="btn" style="padding:6px 12px;font-size:12px" onclick="event.stopPropagation();loadSceneIntoBuilder('${s.id}')">Builder</button>
+        ${s.custom?`<button class="btn danger" style="padding:6px 12px;font-size:12px" onclick="event.stopPropagation();builderDeleteScene('${s.id}')">Delete</button>`:""}
         <button class="playbtn">${playingId===s.id?"Stop":"Play"}</button></div>
     </div></div>`;
 }
@@ -895,14 +1083,14 @@ function groupCard(kind, g){
   return `<div class="group">
     <h3>${esc(g.name)}</h3>
     <div class="row"><label>Power</label>
-      <label class="switch"><input type="checkbox" onchange="gPower('${kind}','${g.id}',this.checked)"><span class="track"></span></label>
+      <label class="switch"><input type="checkbox" aria-label="Power for ${g.name}" onchange="gPower('${kind}','${g.id}',this.checked)"><span class="track"></span></label>
       <button class="btn" onclick="gPower('${kind}','${g.id}',false)">Off</button></div>
     <div class="row"><label>Brightness</label>
-      <input type="range" min="1" max="100" value="100"
+      <input type="range" min="1" max="100" value="100" aria-label="Brightness for ${g.name}"
         onchange="gBright('${kind}','${g.id}',this.value)"></div>
     <div class="row"><label>Colour</label>
-      <input type="color" value="#ffffff" onchange="gColor('${kind}','${g.id}',this.value)">
-      <select onchange="if(this.value) gScene('${kind}','${g.id}',this.value); this.value='';">
+      <input type="color" value="#ffffff" aria-label="Colour for ${g.name}" onchange="gColor('${kind}','${g.id}',this.value)">
+      <select aria-label="Apply scene to ${g.name}" onchange="if(this.value) gScene('${kind}','${g.id}',this.value); this.value='';">
         <option value="">Apply scene…</option>${sceneOpts}</select></div>
     <div class="members">${names.length ? names.map(esc).join(" · ") : "<i>No lights yet — edit to add some.</i>"}</div>
     <div class="gfoot">
@@ -1130,7 +1318,9 @@ function renderPresets(){
   $("preset-count").textContent = presets.length;
   $("pf-all").style.borderColor = (!presetFilter.tag && !presetFilter.favorite) ? "var(--accent)" : "";
   $("pf-fav").style.borderColor = (presetFilter.favorite && !presetFilter.tag) ? "var(--accent)" : "";
-  $("preset-tags").innerHTML = presetTags.map(t=>`<button class="tagchip${presetFilter.tag===t?" sel":""}" onclick="setPresetFilter('${esc(t)}',false)">#${esc(t)}</button>`).join("");
+  $("pf-all").setAttribute("aria-pressed", (!presetFilter.tag && !presetFilter.favorite) ? "true" : "false");
+  $("pf-fav").setAttribute("aria-pressed", (presetFilter.favorite && !presetFilter.tag) ? "true" : "false");
+  $("preset-tags").innerHTML = presetTags.map(t=>`<button class="tagchip${presetFilter.tag===t?" sel":""}" aria-pressed="${presetFilter.tag===t}" onclick="setPresetFilter('${esc(t)}',false)">#${esc(t)}</button>`).join("");
   const list = filteredPresets();
   const el = $("presets");
   if(!list.length){
@@ -1259,6 +1449,8 @@ async function toggleFavorite(id){
 
 async function playPreset(id){
   try{
+    const p = presets.find(x => x.id === id);
+    if(p && p.params && p.params.strobe && !confirm("This preset uses strobe (flashing lights, capped at 4 Hz). Start anyway?")) return;
     const r = await api(`/api/presets/${encodeURIComponent(id)}/play`,{method:"POST"});
     if(r.warning) alert(r.warning);
     pollMusic();
@@ -1631,6 +1823,7 @@ function renderTimeline(){
       const steps = (t.steps || []).map((s, si) => {
         const sel = selectedStep && selectedStep.track === ti && selectedStep.step === si;
         return `<div class="seq-step${sel ? " sel" : ""}" data-track="${ti}" data-step="${si}"
+          tabindex="0" role="button" aria-label="Step ${esc(s.pattern)}, track ${ti + 1}, bar ${s.start_bar + 1}, ${s.bars} bar${s.bars === 1 ? "" : "s"}" onclick="selectSeqStep(${ti}, ${si}, this)"
           style="${stepBlockStyle(s, totalBars)}" title="${esc(s.pattern)} · bar ${s.start_bar + 1}, ${s.bars} bar${s.bars === 1 ? "" : "s"}${isFlashingPattern(s.pattern) ? " · ⚠️ flashing" : ""}">
           ${esc(s.pattern)}${isFlashingPattern(s.pattern) ? " ⚠️" : ""}<span class="seq-resize" data-track="${ti}" data-step="${si}"></span></div>`;
       }).join("");
@@ -1781,11 +1974,11 @@ function renderStepEditor(){
     `<span style="display:inline-flex;gap:4px;align-items:center"><input type="color" value="${esc(c)}" onchange="seqStepPalette(${i}, this.value)" title="${esc(c)}"><button class="btn" style="padding:2px 8px;font-size:11px" onclick="seqStepPaletteRemove(${i})" title="Remove colour">×</button></span>`).join("");
   box.innerHTML = `<h3 style="font-size:14px;margin-bottom:10px">Step — ${esc(s.pattern)} · bar ${s.start_bar + 1}, ${s.bars} bar${s.bars === 1 ? "" : "s"}</h3>
     ${flashing ? `<div class="flash-warn" style="margin-bottom:8px">⚠️ Flashing pattern (${esc(s.pattern)}). Strobe is opt-in only — tick the strobe box below to enable it for this step; it stays off by default and is capped by the engine.</div>` : ""}
-    <div class="row"><label>Pattern</label><select id="seq-step-pattern" onchange="seqStepField('pattern', this.value)">${patOpts}</select></div>
-    <div class="row"><label>Start bar</label><input type="number" id="seq-step-start" step="0.25" min="0" value="${s.start_bar}" onchange="seqStepField('start_bar', this.value)">
+    <div class="row"><label for="seq-step-pattern">Pattern</label><select id="seq-step-pattern" onchange="seqStepField('pattern', this.value)">${patOpts}</select></div>
+    <div class="row"><label for="seq-step-start">Start bar</label><input type="number" id="seq-step-start" step="0.25" min="0" value="${s.start_bar}" onchange="seqStepField('start_bar', this.value)">
       <label style="width:auto">Bars</label><input type="number" id="seq-step-bars" step="1" min="1" value="${s.bars}" onchange="seqStepField('bars', this.value)"></div>
-    <div class="row"><label>Speed</label><input type="range" id="seq-step-speed" min="0.2" max="2" step="0.05" value="${s.speed ?? 1}" oninput="$('seq-step-speed-v').textContent=this.value;seqStepField('speed',this.value)"> <span id="seq-step-speed-v">${s.speed ?? 1}</span></div>
-    <div class="row"><label>Intensity</label><input type="range" id="seq-step-intensity" min="0.1" max="1" step="0.05" value="${s.intensity ?? 0.8}" oninput="$('seq-step-intensity-v').textContent=this.value;seqStepField('intensity',this.value)"> <span id="seq-step-intensity-v">${s.intensity ?? 0.8}</span></div>
+    <div class="row"><label for="seq-step-speed">Speed</label><input type="range" id="seq-step-speed" min="0.2" max="2" step="0.05" value="${s.speed ?? 1}" oninput="$('seq-step-speed-v').textContent=this.value;seqStepField('speed',this.value)"> <span id="seq-step-speed-v">${s.speed ?? 1}</span></div>
+    <div class="row"><label for="seq-step-intensity">Intensity</label><input type="range" id="seq-step-intensity" min="0.1" max="1" step="0.05" value="${s.intensity ?? 0.8}" oninput="$('seq-step-intensity-v').textContent=this.value;seqStepField('intensity',this.value)"> <span id="seq-step-intensity-v">${s.intensity ?? 0.8}</span></div>
     <div class="pal-row"><label style="font-size:12px;color:var(--muted);width:110px">Palette (max 8)</label>${palInputs}
       ${pal.length < 8 ? `<button class="btn" style="padding:4px 10px;font-size:12px" onclick="seqStepPaletteAdd()">＋ Colour</button>` : `<span class="note">8 colours max</span>`}</div>
     <div class="row" style="margin-top:10px"><label>Strobe</label>
@@ -1991,9 +2184,9 @@ function showItemRow(it, i){
     : `<option value="">No sequences yet</option>`;
   const song = it.song || {};
   return `<div class="show-item" data-item="${i}">
-    <div class="row"><label>Sequence</label><select onchange="updateShowItem(${i},'sequence_id',this.value)">${seqOpts}</select></div>
-    <div class="row"><label>Song URI</label><input type="text" value="${esc(song.uri || "")}" placeholder="spotify:track:… or MA uri (optional)" oninput="updateShowItem(${i},'song.uri',this.value)"></div>
-    <div class="row"><label>Song name</label><input type="text" value="${esc(song.name || "")}" placeholder="Song title (optional)" oninput="updateShowItem(${i},'song.name',this.value)">
+    <div class="row"><label>Sequence</label><select aria-label="Show item sequence" onchange="updateShowItem(${i},'sequence_id',this.value)">${seqOpts}</select></div>
+    <div class="row"><label>Song URI</label><input type="text" aria-label="Song URI" value="${esc(song.uri || "")}" placeholder="spotify:track:… or MA uri (optional)" oninput="updateShowItem(${i},'song.uri',this.value)"></div>
+    <div class="row"><label>Song name</label><input type="text" aria-label="Song name" value="${esc(song.name || "")}" placeholder="Song title (optional)" oninput="updateShowItem(${i},'song.name',this.value)">
       <label style="width:auto">Player</label><input type="text" value="${esc(song.player || "")}" placeholder="Player (optional)" oninput="updateShowItem(${i},'song.player',this.value)"></div>
     <div class="gfoot">
       <button class="btn" onclick="moveShowItem(${i},-1)" ${i === 0 ? "disabled" : ""}>↑ Up</button>
@@ -2627,6 +2820,972 @@ async function rearmSchedule(){
   setInterval(loadPlexampStatus, 15000);
   setInterval(loadShowState, 15000);
 })();
+</script>
+<script>
+/* ================= Sprint 4: layout, scene builder, dashboard, a11y =================
+   Uses only the routes in the Sprint 4 contract plus the existing routes.
+   No real lights are driven by the builder preview — it animates on the
+   layout canvas only. Flashing patterns need the strobe confirm ticked
+   before they animate or play. */
+(function(){
+"use strict";
+
+/* ---------- shared helpers (main script globals: $, api, esc) ---------- */
+function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+function hexToRgb(h){
+  const n = parseInt(String(h).slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgbToCss(c){ return "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")"; }
+function dimRgb(c, f){ return [Math.round(c[0]*f), Math.round(c[1]*f), Math.round(c[2]*f)]; }
+function mixRgb(a, b, f){ return [Math.round(a[0]+(b[0]-a[0])*f), Math.round(a[1]+(b[1]-a[1])*f), Math.round(a[2]+(b[2]-a[2])*f)]; }
+
+/* ---------- reduced motion ---------- */
+function reduceMotionOn(){
+  return document.body.classList.contains("reduce-motion");
+}
+function initReduceMotion(){
+  const t = document.getElementById("reduce-motion-toggle");
+  if(!t) return;
+  let saved = null;
+  try{ saved = localStorage.getItem("govee-reduce-motion"); }catch(e){}
+  t.checked = saved === "1";
+  document.body.classList.toggle("reduce-motion", t.checked);
+  t.addEventListener("change", function(){
+    document.body.classList.toggle("reduce-motion", t.checked);
+    try{ localStorage.setItem("govee-reduce-motion", t.checked ? "1" : "0"); }catch(e){}
+    drawLayout();
+  });
+}
+
+/* ---------- layout ---------- */
+const LAYOUT = {
+  data: null, preview: {}, previewSource: "—", previewFrame: null,
+  selectedDev: null, selectedRegion: null, drag: null,
+  visible: false, builderPreview: false, rafId: null,
+  pendingSaveDev: null, pendingSaveTimer: null
+};
+
+function layoutDefaultPos(i){
+  return {x: 12 + (i % 6) * 15, y: 16 + Math.floor(i / 6) * 20};
+}
+function layoutPosOf(devId, i){
+  const p = LAYOUT.data && LAYOUT.data.lights && LAYOUT.data.lights[devId];
+  if(p && typeof p.x === "number" && typeof p.y === "number") return {x: p.x, y: p.y, placed: true};
+  const d = layoutDefaultPos(i || 0);
+  return {x: d.x, y: d.y, placed: false};
+}
+function zoneNameFor(zoneId){
+  if(!zoneId) return null;
+  const z = (typeof zones !== "undefined" ? zones : []).find(function(g){ return g.id === zoneId; });
+  if(z) return z.name;
+  const r = (LAYOUT.data && LAYOUT.data.regions || []).find(function(rg){ return rg.zone_id === zoneId; });
+  return r ? (r.name || zoneId) : zoneId;
+}
+function regionById(id){
+  return (LAYOUT.data && LAYOUT.data.regions || []).find(function(r){ return r.id === id; }) || null;
+}
+
+async function loadLayout(){
+  let data = null;
+  try{ data = await api("/api/layout"); }catch(e){ data = null; }
+  if(!data || typeof data !== "object"){
+    data = {version: 1, outline: {type: "rectangle", width: 100, height: 60}, regions: [], lights: {}};
+  }
+  if(!data.regions) data.regions = [];
+  if(!data.lights) data.lights = {};
+  if(!data.outline) data.outline = {type: "rectangle", width: 100, height: 60};
+  LAYOUT.data = data;
+  fillLayoutZoneLink();
+  updateLayoutSelected();
+  drawLayout();
+  const n = (typeof devices !== "undefined" ? devices.length : 0);
+  const c = document.getElementById("layout-count");
+  if(c) c.textContent = String(n);
+}
+async function saveLayout(){
+  if(!LAYOUT.data) return;
+  try{
+    await api("/api/layout", {method: "PUT", body: JSON.stringify(LAYOUT.data)});
+    updateLayoutSelected("Layout saved.");
+  }catch(e){
+    updateLayoutSelected("Save failed: " + (e && e.message ? e.message : e));
+  }
+}
+function fillLayoutZoneLink(){
+  const sel = document.getElementById("layout-zone-link");
+  if(!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = "<option value=\"\">No zone (region only)</option>" +
+    (typeof zones !== "undefined" ? zones : []).map(function(g){
+      return "<option value=\"" + esc(g.id) + "\">" + esc(g.name) + "</option>";
+    }).join("");
+  if(cur) sel.value = cur;
+}
+function layoutCanvasPos(ev){
+  const canvas = document.getElementById("layout-canvas");
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: clamp((ev.clientX - rect.left) / rect.width * 100, 0, 100),
+    y: clamp((ev.clientY - rect.top) / rect.height * 100, 0, 100),
+    px: ev.clientX - rect.left, py: ev.clientY - rect.top,
+    rect: rect
+  };
+}
+function layoutHitLight(p){
+  const list = (typeof devices !== "undefined" ? devices : []);
+  const scaleX = p.rect.width / 100, scaleY = p.rect.height / 100;
+  for(let i = list.length - 1; i >= 0; i--){
+    const pos = layoutPosOf(list[i].id, i);
+    const dx = (pos.x - p.x) * scaleX, dy = (pos.y - p.y) * scaleY;
+    if(Math.sqrt(dx*dx + dy*dy) <= 22) return list[i].id;
+  }
+  return null;
+}
+function regionContains(r, x, y){
+  const s = r.shape || {};
+  if(s.type === "rect" || (typeof s.x === "number")){
+    return x >= (s.x||0) && x <= (s.x||0)+(s.w||0) && y >= (s.y||0) && y <= (s.y||0)+(s.h||0);
+  }
+  if(s.type === "polygon" && Array.isArray(s.points)){
+    let inside = false;
+    const pts = s.points;
+    for(let i = 0, j = pts.length - 1; i < pts.length; j = i++){
+      const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if(((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  return false;
+}
+function layoutHitRegion(p){
+  const regs = (LAYOUT.data && LAYOUT.data.regions) || [];
+  for(let i = regs.length - 1; i >= 0; i--){
+    if(regionContains(regs[i], p.x, p.y)) return regs[i];
+  }
+  return null;
+}
+function updateLayoutSelected(note){
+  const el = document.getElementById("layout-selected");
+  if(!el) return;
+  if(note){ el.textContent = note; return; }
+  if(LAYOUT.selectedDev){
+    const d = (typeof devices !== "undefined" ? devices : []).find(function(x){ return x.id === LAYOUT.selectedDev; });
+    const pos = layoutPosOf(LAYOUT.selectedDev, 0);
+    const zoneId = (LAYOUT.data.lights[LAYOUT.selectedDev] || {}).zone_id;
+    el.textContent = "Light: " + (d ? d.name : LAYOUT.selectedDev) +
+      " — x " + Math.round(pos.x) + ", y " + Math.round(pos.y) +
+      (zoneId ? " · Zone: " + zoneNameFor(zoneId) : " · No zone yet — drag it into a region.") +
+      " Arrow keys move it (Shift = 5).";
+    return;
+  }
+  if(LAYOUT.selectedRegion){
+    const r = regionById(LAYOUT.selectedRegion);
+    if(r){
+      const members = (typeof devices !== "undefined" ? devices : []).filter(function(d){
+        const lp = LAYOUT.data.lights[d.id];
+        return lp && lp.zone_id && r.zone_id && lp.zone_id === r.zone_id;
+      }).map(function(d){ return d.name; });
+      el.textContent = "Region: " + (r.name || r.id) +
+        (r.zone_id ? " · Zone: " + zoneNameFor(r.zone_id) : " · No zone linked") +
+        (members.length ? " · Lights: " + members.join(", ") : " · No lights placed in this zone yet.");
+      return;
+    }
+  }
+  el.textContent = "Tap a light or a zone region to select it.";
+}
+function layoutFillZoneForm(r){
+  document.getElementById("layout-editing-region").value = r.id || "";
+  document.getElementById("layout-zone-name").value = r.name || "";
+  document.getElementById("layout-zone-link").value = r.zone_id || "";
+  const s = r.shape || {};
+  if(typeof s.x === "number"){
+    document.getElementById("layout-zone-x").value = s.x;
+    document.getElementById("layout-zone-y").value = s.y;
+    document.getElementById("layout-zone-w").value = s.w;
+    document.getElementById("layout-zone-h").value = s.h;
+  }
+  document.getElementById("layout-zone-form-title").textContent = "Edit zone region: " + (r.name || r.id);
+  document.getElementById("layout-zone-delete").style.display = "";
+}
+function cancelLayoutRegionEdit(){
+  document.getElementById("layout-editing-region").value = "";
+  document.getElementById("layout-zone-name").value = "";
+  document.getElementById("layout-zone-link").value = "";
+  document.getElementById("layout-zone-x").value = 10;
+  document.getElementById("layout-zone-y").value = 10;
+  document.getElementById("layout-zone-w").value = 30;
+  document.getElementById("layout-zone-h").value = 20;
+  document.getElementById("layout-zone-form-title").textContent = "Add a zone region";
+  document.getElementById("layout-zone-delete").style.display = "none";
+  LAYOUT.selectedRegion = null;
+  drawLayout();
+  updateLayoutSelected();
+}
+async function saveLayoutRegion(){
+  if(!LAYOUT.data) await loadLayout();
+  const name = document.getElementById("layout-zone-name").value.trim();
+  if(!name){ alert("Give the region a name first."); return; }
+  const shape = {
+    type: "rect",
+    x: clamp(parseFloat(document.getElementById("layout-zone-x").value) || 0, 0, 100),
+    y: clamp(parseFloat(document.getElementById("layout-zone-y").value) || 0, 0, 100),
+    w: clamp(parseFloat(document.getElementById("layout-zone-w").value) || 10, 1, 100),
+    h: clamp(parseFloat(document.getElementById("layout-zone-h").value) || 10, 1, 100)
+  };
+  const zoneId = document.getElementById("layout-zone-link").value || null;
+  const editingId = document.getElementById("layout-editing-region").value;
+  if(editingId){
+    const r = regionById(editingId);
+    if(r){ r.name = name; r.zone_id = zoneId; r.shape = shape; }
+  } else {
+    LAYOUT.data.regions.push({id: "region-" + Date.now(), name: name, zone_id: zoneId, shape: shape});
+  }
+  try{
+    await api("/api/layout", {method: "PUT", body: JSON.stringify(LAYOUT.data)});
+  }catch(e){ alert("Save failed: " + (e && e.message ? e.message : e)); return; }
+  cancelLayoutRegionEdit();
+  drawLayout();
+}
+async function deleteLayoutRegion(){
+  const id = document.getElementById("layout-editing-region").value;
+  if(!id) return;
+  const r = regionById(id);
+  if(!r || !confirm("Delete region \"" + (r.name || id) + "\"? Lights are untouched.")) return;
+  LAYOUT.data.regions = LAYOUT.data.regions.filter(function(x){ return x.id !== id; });
+  try{
+    await api("/api/layout", {method: "PUT", body: JSON.stringify(LAYOUT.data)});
+  }catch(e){ alert("Delete failed: " + (e && e.message ? e.message : e)); return; }
+  cancelLayoutRegionEdit();
+  drawLayout();
+}
+async function placeLightOnServer(devId){
+  const pos = layoutPosOf(devId, 0);
+  try{
+    const r = await api("/api/layout/lights/" + encodeURIComponent(devId) + "/place",
+      {method: "POST", body: JSON.stringify({x: Math.round(pos.x), y: Math.round(pos.y)})});
+    if(LAYOUT.data.lights[devId]) LAYOUT.data.lights[devId].zone_id = r.zone_id || null;
+    const d = (typeof devices !== "undefined" ? devices : []).find(function(x){ return x.id === devId; });
+    updateLayoutSelected("Placed " + (d ? d.name : devId) + " at x " +
+      Math.round(pos.x) + ", y " + Math.round(pos.y) +
+      (r.zone_name ? " — zone: " + r.zone_name : " — no zone here yet."));
+  }catch(e){
+    updateLayoutSelected("Could not save that position: " + (e && e.message ? e.message : e));
+  }
+}
+function moveSelectedLayoutLight(dx, dy){
+  if(!LAYOUT.selectedDev || !LAYOUT.data) return;
+  const list = (typeof devices !== "undefined" ? devices : []);
+  const i = list.findIndex(function(d){ return d.id === LAYOUT.selectedDev; });
+  const pos = layoutPosOf(LAYOUT.selectedDev, i < 0 ? 0 : i);
+  const nx = clamp(pos.x + dx, 0, 100), ny = clamp(pos.y + dy, 0, 100);
+  LAYOUT.data.lights[LAYOUT.selectedDev] = {x: nx, y: ny, zone_id: (LAYOUT.data.lights[LAYOUT.selectedDev] || {}).zone_id || null};
+  LAYOUT.pendingSaveDev = LAYOUT.selectedDev;
+  drawLayout();
+  updateLayoutSelected();
+}
+function savePendingLayoutLight(){
+  if(!LAYOUT.pendingSaveDev) return;
+  const dev = LAYOUT.pendingSaveDev;
+  LAYOUT.pendingSaveDev = null;
+  placeLightOnServer(dev);
+}
+
+/* --- canvas drawing --- */
+function builderFrameColor(idx, count, t, pattern, palette, speed, intensity){
+  const n = palette.length || 1;
+  const pick = function(i){ return palette[((i % n) + n) % n]; };
+  const s = clamp(speed, 0, 1), inten = clamp(intensity, 0, 1);
+  switch(pattern){
+    case "chase": case "meteor": case "comet": {
+      const head = Math.floor(t * 2 * (0.5 + s * 2)) % Math.max(count, 1);
+      const d = (idx - head + count) % Math.max(count, 1);
+      if(d === 0) return pick(Math.floor(t * (0.5 + s)) % n);
+      if(d === 1) return dimRgb(pick(0), 0.35);
+      return dimRgb(pick(0), 0.08);
+    }
+    case "pulse":
+      return dimRgb(pick(idx), Math.max(0.08, (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (1 + s * 3) * Math.PI + idx * 0.6))) * inten));
+    case "flicker": case "fire": {
+      const f = 0.55 + 0.45 * Math.sin(t * 7 + idx * 2.7) * Math.sin(t * 3.1 + idx);
+      return dimRgb(pick(idx % 2), Math.max(0.15, f * inten));
+    }
+    case "sparkle": case "twinkle": case "snowfall": {
+      const on = (Math.sin(t * 2 + idx * 1.7) > 0.55);
+      return on ? [255, 255, 255] : dimRgb(pick(idx), 0.25 * inten + 0.05);
+    }
+    case "rainbow": {
+      const hue = (t * 20 * (0.5 + s) + idx * (360 / Math.max(count, 1))) % 360;
+      return hslToRgb(hue, 0.9, 0.55 * inten + 0.1);
+    }
+    case "wipe": {
+      const f = ((t * (0.5 + s) + idx / Math.max(count, 1)) % 1);
+      return mixRgb(pick(idx), pick(idx + 1), f);
+    }
+    case "breathing":
+      return dimRgb(pick(idx), Math.max(0.1, (0.5 + 0.5 * Math.sin(t * 0.8)) * inten));
+    case "buildup":
+      return dimRgb(pick(idx), Math.max(0.1, ((t * 0.25) % 1) * inten));
+    case "strobe": case "flashes": case "lightning": {
+      if(!builderStrobeAcked()) return dimRgb(pick(idx), 0.9);
+      const flash = (Math.sin(t * 10 * (0.5 + s)) > 0.2);
+      return flash ? [255, 255, 255] : dimRgb(pick(idx), 0.08);
+    }
+    case "fade": default: {
+      const f = (t * 0.25 * (0.5 + s)) % 1;
+      const seg = f * n, i0 = Math.floor(seg) % n, i1 = (i0 + 1) % n;
+      return mixRgb(pick(i0), pick(i1), seg - Math.floor(seg));
+    }
+  }
+}
+function hslToRgb(h, s, l){
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  let r = 0, g = 0, b = 0;
+  if(h < 60){ r = c; g = x; } else if(h < 120){ r = x; g = c; } else if(h < 180){ g = c; b = x; }
+  else if(h < 240){ g = x; b = c; } else if(h < 300){ r = x; b = c; } else { r = c; b = x; }
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+function drawLayout(){
+  const canvas = document.getElementById("layout-canvas");
+  if(!canvas || !LAYOUT.data) return;
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const sx = W / 100, sy = H / 100;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#0a0e14";
+  ctx.fillRect(0, 0, W, H);
+  // Outline
+  const o = LAYOUT.data.outline || {type: "rectangle", width: 100, height: 60};
+  ctx.strokeStyle = "#3d4a61"; ctx.lineWidth = 3;
+  ctx.fillStyle = "rgba(124,92,255,0.06)";
+  ctx.beginPath();
+  if(o.type === "polygon" && Array.isArray(o.points) && o.points.length){
+    o.points.forEach(function(p, i){ if(i === 0) ctx.moveTo(p[0]*sx, p[1]*sy); else ctx.lineTo(p[0]*sx, p[1]*sy); });
+    ctx.closePath();
+  } else {
+    const w = o.width || 100, h = o.height || 60;
+    const ox = (100 - w) / 2 * sx, oy = (100 - h) / 2 * sy;
+    ctx.rect(ox, oy, w*sx, h*sy);
+  }
+  ctx.fill(); ctx.stroke();
+  // Regions
+  (LAYOUT.data.regions || []).forEach(function(r){
+    const s = r.shape || {};
+    const sel = LAYOUT.selectedRegion === r.id;
+    ctx.fillStyle = sel ? "rgba(0,212,255,0.22)" : "rgba(124,92,255,0.14)";
+    ctx.strokeStyle = sel ? "#00d4ff" : "#7c5cff";
+    ctx.lineWidth = sel ? 3 : 2;
+    ctx.beginPath();
+    if(s.type === "polygon" && Array.isArray(s.points) && s.points.length){
+      s.points.forEach(function(p, i){ if(i === 0) ctx.moveTo(p[0]*sx, p[1]*sy); else ctx.lineTo(p[0]*sx, p[1]*sy); });
+      ctx.closePath();
+    } else {
+      ctx.rect((s.x||0)*sx, (s.y||0)*sy, (s.w||10)*sx, (s.h||10)*sy);
+    }
+    ctx.fill(); ctx.stroke();
+    const lx = (s.type === "polygon" && s.points && s.points[0]) ? s.points[0][0]*sx + 6 : (s.x||0)*sx + 6;
+    const ly = (s.type === "polygon" && s.points && s.points[0]) ? s.points[0][1]*sy + 18 : (s.y||0)*sy + 18;
+    ctx.fillStyle = "#e8edf3"; ctx.font = "bold 15px sans-serif";
+    ctx.fillText(r.name || r.id || "Region", lx, ly);
+  });
+  // Lights
+  const list = (typeof devices !== "undefined" ? devices : []);
+  const t = LAYOUT.builderPreview && !reduceMotionOn() ? (performance.now() / 1000) : 0;
+  list.forEach(function(d, i){
+    const pos = layoutPosOf(d.id, i);
+    const cx = pos.x * sx, cy = pos.y * sy;
+    let col = null, off = false;
+    if(LAYOUT.builderPreview){
+      const pal = builderPaletteRgb();
+      col = builderFrameColor(i, Math.max(list.length, 1), t, builderPatternName(), pal, builderSpeedVal(), builderIntensityVal());
+    } else {
+      const pv = LAYOUT.preview.devices ? LAYOUT.preview.devices[d.id] : undefined;
+      if(Array.isArray(pv)) col = pv;
+      else if(pv === null) off = true;
+      else col = [139, 152, 169];
+    }
+    const sel = LAYOUT.selectedDev === d.id;
+    ctx.beginPath();
+    ctx.arc(cx, cy, sel ? 19 : 15, 0, Math.PI * 2);
+    ctx.fillStyle = off ? "#2a3342" : rgbToCss(col);
+    ctx.fill();
+    ctx.lineWidth = sel ? 4 : 2;
+    ctx.strokeStyle = sel ? "#ffffff" : (pos.placed ? "rgba(255,255,255,0.55)" : "#ffb000");
+    if(!pos.placed) ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if(!off){
+      ctx.beginPath(); ctx.arc(cx, cy, sel ? 26 : 21, 0, Math.PI * 2);
+      ctx.strokeStyle = rgbToCss(col); ctx.globalAlpha = 0.35; ctx.lineWidth = 3; ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = "#e8edf3"; ctx.font = "13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(d.name || d.id, cx, cy + 36);
+    ctx.textAlign = "left";
+  });
+  const src = document.getElementById("layout-preview-source");
+  if(src){
+    src.textContent = LAYOUT.builderPreview
+      ? "Live preview: scene-builder preview on the canvas only — real lights are untouched." +
+        (reduceMotionOn() ? " (Reduced motion: static frame.)" : "")
+      : "Live preview: " + LAYOUT.previewSource +
+        (LAYOUT.previewFrame !== null && LAYOUT.previewFrame !== undefined ? " · frame " + LAYOUT.previewFrame : "") +
+        (reduceMotionOn() ? " (Reduced motion: static frames, no pulsing.)" : "");
+  }
+}
+function builderAnimLoop(){
+  if(!LAYOUT.builderPreview) { LAYOUT.rafId = null; return; }
+  drawLayout();
+  if(!reduceMotionOn()){
+    LAYOUT.rafId = requestAnimationFrame(builderAnimLoop);
+  } else {
+    LAYOUT.rafId = null;
+  }
+}
+async function pollPreview(){
+  if(!LAYOUT.visible || !LAYOUT.data) return;
+  if(LAYOUT.builderPreview) return; // builder preview owns the canvas
+  try{
+    const p = await api("/api/preview");
+    LAYOUT.preview = p || {};
+    LAYOUT.previewSource = (p && p.source) || "—";
+    LAYOUT.previewFrame = (p && typeof p.frame_id === "number") ? p.frame_id : null;
+    drawLayout();
+  }catch(e){ /* bridge not up yet / endpoint pending: keep last frame */ }
+}
+function initLayoutCanvas(){
+  const canvas = document.getElementById("layout-canvas");
+  if(!canvas) return;
+  canvas.addEventListener("pointerdown", function(ev){
+    ev.preventDefault();
+    canvas.setPointerCapture(ev.pointerId);
+    const p = layoutCanvasPos(ev);
+    const hit = layoutHitLight(p);
+    if(hit){
+      LAYOUT.selectedDev = hit; LAYOUT.selectedRegion = null;
+      LAYOUT.drag = {dev: hit, moved: false};
+      updateLayoutSelected(); drawLayout();
+      return;
+    }
+    const reg = layoutHitRegion(p);
+    if(reg){
+      LAYOUT.selectedRegion = reg.id; LAYOUT.selectedDev = null;
+      layoutFillZoneForm(reg);
+      updateLayoutSelected(); drawLayout();
+      return;
+    }
+    LAYOUT.selectedDev = null; LAYOUT.selectedRegion = null;
+    updateLayoutSelected(); drawLayout();
+  });
+  canvas.addEventListener("pointermove", function(ev){
+    if(!LAYOUT.drag) return;
+    const p = layoutCanvasPos(ev);
+    const cur = layoutPosOf(LAYOUT.drag.dev, 0);
+    if(Math.abs(p.x - cur.x) > 0.5 || Math.abs(p.y - cur.y) > 0.5) LAYOUT.drag.moved = true;
+    LAYOUT.data.lights[LAYOUT.drag.dev] = {x: p.x, y: p.y, zone_id: (LAYOUT.data.lights[LAYOUT.drag.dev] || {}).zone_id || null};
+    drawLayout();
+  });
+  canvas.addEventListener("pointerup", function(){
+    if(!LAYOUT.drag) return;
+    const dev = LAYOUT.drag.dev, moved = LAYOUT.drag.moved;
+    LAYOUT.drag = null;
+    if(moved) placeLightOnServer(dev);
+    else updateLayoutSelected();
+  });
+  canvas.addEventListener("pointercancel", function(){ LAYOUT.drag = null; });
+  canvas.addEventListener("blur", savePendingLayoutLight);
+  if("IntersectionObserver" in window){
+    new IntersectionObserver(function(entries){
+      LAYOUT.visible = entries.some(function(e){ return e.isIntersecting; });
+    }, {threshold: 0.05}).observe(document.getElementById("layout-section"));
+  } else {
+    LAYOUT.visible = true;
+  }
+  setInterval(pollPreview, 500);
+}
+
+/* ---------- scene builder ---------- */
+const BUILDER_PALETTES = {
+  "Christmas": ["#ff1414", "#14a028", "#ffffff", "#ffd700"],
+  "Halloween": ["#ff7b00", "#9b30ff", "#39ff14", "#ff0000"],
+  "Warm White": ["#ffb46b", "#ffe9b0", "#fff6e0", "#ff9a3c"],
+  "Ocean": ["#00d4ff", "#0066ff", "#00ffcc", "#003366"],
+  "Sunset": ["#ff5f6d", "#ffc371", "#ff7b00", "#c6426e"],
+  "Rainbow": ["#ff0000", "#ff7f00", "#ffff00", "#00ff00", "#00ffff", "#0000ff", "#8b00ff"]
+};
+let builderColors = ["#ff1414", "#14a028", "#ffffff", "#ffd700"];
+let builderPatterns = [];
+
+function builderStrobeAcked(){
+  const c = document.getElementById("builder-strobe-ack");
+  return !!(c && c.checked);
+}
+function builderPatternName(){
+  const s = document.getElementById("builder-pattern");
+  return s ? (s.value || "fade") : "fade";
+}
+function builderSpeedVal(){
+  const s = document.getElementById("builder-speed");
+  return s ? (+s.value / 100) : 0.6;
+}
+function builderIntensityVal(){
+  const s = document.getElementById("builder-intensity");
+  return s ? (+s.value / 100) : 0.8;
+}
+function builderPaletteRgb(){
+  return builderColors.map(hexToRgb);
+}
+function builderRenderPalettes(){
+  const host = document.getElementById("builder-palettes");
+  if(!host) return;
+  host.innerHTML = Object.keys(BUILDER_PALETTES).map(function(name){
+    const cols = BUILDER_PALETTES[name];
+    const dots = cols.map(function(c){ return "<i style=\"background:" + c + "\"></i>"; }).join("");
+    return "<button type=\"button\" class=\"pal-preset\" onclick=\"builderApplyPalette('" + name + "')\">" +
+      "<span class=\"dots\">" + dots + "</span>" + esc(name) + "</button>";
+  }).join("");
+}
+function builderApplyPalette(name){
+  const cols = BUILDER_PALETTES[name];
+  if(!cols) return;
+  builderColors = cols.slice();
+  builderRenderColors();
+  drawLayout();
+}
+function builderRenderColors(){
+  const host = document.getElementById("builder-colors");
+  if(!host) return;
+  host.innerHTML = builderColors.map(function(c, i){
+    return "<span style=\"display:inline-flex;gap:4px;align-items:center\">" +
+      "<input type=\"color\" value=\"" + esc(c) + "\" onchange=\"builderSetColor(" + i + ", this.value)\" title=\"" + esc(c) + "\">" +
+      "<button type=\"button\" class=\"btn\" style=\"padding:2px 8px;font-size:11px\" onclick=\"builderRemoveColor(" + i + ")\" title=\"Remove colour\">×</button></span>";
+  }).join("");
+}
+function builderSetColor(i, v){ builderColors[i] = v; drawLayout(); }
+function builderRemoveColor(i){
+  if(builderColors.length <= 1) return;
+  builderColors.splice(i, 1);
+  builderRenderColors(); drawLayout();
+}
+function builderAddColor(){
+  if(builderColors.length >= 8){ alert("8 colours max."); return; }
+  builderColors.push("#ffffff");
+  builderRenderColors(); drawLayout();
+}
+function builderPatternInfo(name){
+  return builderPatterns.find(function(p){ return p.name === name; }) || null;
+}
+function builderOnPatternChange(){
+  const name = builderPatternName();
+  const info = builderPatternInfo(name);
+  const desc = document.getElementById("builder-pattern-desc");
+  const flags = document.getElementById("builder-pattern-flags");
+  const warn = document.getElementById("builder-strobe-warn");
+  if(desc) desc.textContent = info && info.description ? info.description : "Pattern: " + name;
+  if(flags){
+    const bits = [];
+    if(info){
+      if(info.flashing) bits.push("⚠️ flashing");
+      if(info.beat_driven) bits.push("beat-driven");
+    }
+    flags.textContent = bits.length ? bits.join(" · ") : "Calm pattern — no flashing.";
+  }
+  if(warn) warn.style.display = (info && info.flashing) ? "" : "none";
+  drawLayout();
+}
+async function loadBuilderPatterns(){
+  try{
+    if(typeof seqPatterns !== "undefined" && seqPatterns.length) builderPatterns = seqPatterns;
+    else builderPatterns = await api("/api/patterns");
+  }catch(e){ builderPatterns = []; }
+  if(!Array.isArray(builderPatterns)) builderPatterns = [];
+  const sel = document.getElementById("builder-pattern");
+  if(!sel) return;
+  if(!builderPatterns.length){
+    sel.innerHTML = "<option value=\"fade\">fade — patterns unavailable</option>";
+    return;
+  }
+  const cur = sel.value;
+  sel.innerHTML = builderPatterns.map(function(p){
+    return "<option value=\"" + esc(p.name) + "\">" + esc(p.name) +
+      (p.flashing ? " ⚠️ flashing" : "") + (p.beat_driven ? " · beat" : "") +
+      (p.description ? " — " + esc(p.description) : "") + "</option>";
+  }).join("");
+  if(cur && builderPatterns.some(function(p){ return p.name === cur; })) sel.value = cur;
+  else sel.value = "fade";
+  builderOnPatternChange();
+}
+function builderStatus(msg){ const el = document.getElementById("builder-status"); if(el) el.textContent = msg; }
+function builderReset(){
+  document.getElementById("builder-editing-id").value = "";
+  document.getElementById("builder-name").value = "";
+  document.getElementById("builder-category").value = "christmas";
+  builderColors = BUILDER_PALETTES["Christmas"].slice();
+  builderRenderColors();
+  const sel = document.getElementById("builder-pattern");
+  if(sel) sel.value = "fade";
+  document.getElementById("builder-speed").value = 60;
+  document.getElementById("builder-speed-v").textContent = "0.60";
+  document.getElementById("builder-intensity").value = 80;
+  document.getElementById("builder-intensity-v").textContent = "0.80";
+  const ack = document.getElementById("builder-strobe-ack");
+  if(ack) ack.checked = false;
+  document.getElementById("builder-delete-btn").style.display = "none";
+  document.getElementById("builder-form-title").textContent = "Build a scene — pick a palette and a pattern, no JSON";
+  builderOnPatternChange();
+  builderStatus("Fresh scene. Preview animates on the layout canvas only — it never drives the real lights.");
+}
+function loadSceneIntoBuilder(id){
+  const s = (typeof scenes !== "undefined" ? scenes : []).find(function(x){ return x.id === id; });
+  if(!s){ alert("Scene not found (reload the page and try again)."); return; }
+  document.getElementById("builder-name").value = s.name || "";
+  const cat = document.getElementById("builder-category");
+  cat.value = ["christmas", "halloween", "everyday"].includes(s.category) ? s.category : "everyday";
+  builderColors = (s.palette && s.palette.length ? s.palette.slice(0, 8) : ["#7c5cff", "#00d4ff"]);
+  builderRenderColors();
+  const sel = document.getElementById("builder-pattern");
+  if(sel && s.pattern){
+    if(![...sel.options].some(function(o){ return o.value === s.pattern; })){
+      const opt = document.createElement("option");
+      opt.value = s.pattern; opt.textContent = s.pattern;
+      sel.appendChild(opt);
+    }
+    sel.value = s.pattern;
+  }
+  const sp = clamp(typeof s.speed === "number" ? s.speed : 0.8, 0, 1);
+  document.getElementById("builder-speed").value = Math.round(sp * 100);
+  document.getElementById("builder-speed-v").textContent = sp.toFixed(2);
+  const inten = clamp(typeof s.intensity === "number" ? s.intensity : 0.8, 0, 1);
+  document.getElementById("builder-intensity").value = Math.round(inten * 100);
+  document.getElementById("builder-intensity-v").textContent = inten.toFixed(2);
+  const ack = document.getElementById("builder-strobe-ack");
+  if(ack) ack.checked = false;
+  if(s.custom){
+    document.getElementById("builder-editing-id").value = s.id;
+    document.getElementById("builder-delete-btn").style.display = "";
+    document.getElementById("builder-form-title").textContent = "Editing your scene: " + s.name;
+    builderStatus("Loaded your custom scene — save to update it, or play it on the lights.");
+  } else {
+    document.getElementById("builder-editing-id").value = "";
+    document.getElementById("builder-delete-btn").style.display = "none";
+    document.getElementById("builder-form-title").textContent = "Editing a copy of: " + s.name;
+    builderStatus("Loaded a built-in scene — saving creates your own copy; the built-in is untouched.");
+  }
+  builderOnPatternChange();
+  document.getElementById("scene-builder").scrollIntoView({behavior: "smooth", block: "start"});
+}
+function builderSaveBody(){
+  return {
+    name: document.getElementById("builder-name").value.trim(),
+    pattern: builderPatternName(),
+    palette: builderPaletteRgb(),
+    speed: Math.round(builderSpeedVal() * 100) / 100,
+    intensity: Math.round(builderIntensityVal() * 100) / 100,
+    category: document.getElementById("builder-category").value
+  };
+}
+async function builderSave(){
+  const body = builderSaveBody();
+  if(!body.name){ alert("Give the scene a name first."); return; }
+  if(!body.pattern){ alert("Pick a pattern first."); return; }
+  if(!body.palette.length){ alert("Pick at least one colour."); return; }
+  const editingId = document.getElementById("builder-editing-id").value;
+  try{
+    let saved;
+    if(editingId){
+      saved = await api("/api/scenes/" + encodeURIComponent(editingId), {method: "PUT", body: JSON.stringify(body)});
+    } else {
+      saved = await api("/api/scenes", {method: "POST", body: JSON.stringify(body)});
+    }
+    const id = (saved && saved.id) || editingId;
+    if(id) document.getElementById("builder-editing-id").value = id;
+    document.getElementById("builder-delete-btn").style.display = id ? "" : "none";
+    builderStatus("Saved “" + body.name + "”" + (editingId ? " (updated)." : " (new custom scene)."));
+    if(typeof loadScenes === "function") await loadScenes();
+  }catch(e){
+    alert("Save failed: " + (e && e.message ? e.message : e));
+  }
+}
+async function builderDeleteScene(id){
+  const s = (typeof scenes !== "undefined" ? scenes : []).find(function(x){ return x.id === id; });
+  const name = s ? s.name : id;
+  if(!confirm("Delete custom scene \"" + name + "\"?")) return;
+  try{
+    await api("/api/scenes/" + encodeURIComponent(id), {method: "DELETE"});
+  }catch(e){ alert("Delete failed: " + (e && e.message ? e.message : e)); return; }
+  if(document.getElementById("builder-editing-id").value === id) builderReset();
+  if(typeof loadScenes === "function") await loadScenes();
+}
+function builderDelete(){
+  const id = document.getElementById("builder-editing-id").value;
+  if(!id) return;
+  builderDeleteScene(id);
+}
+function builderTogglePreview(){
+  LAYOUT.builderPreview = !LAYOUT.builderPreview;
+  const btn = document.getElementById("builder-preview-btn");
+  if(btn) btn.textContent = LAYOUT.builderPreview ? "■ Stop preview" : "▶ Preview on layout";
+  if(LAYOUT.builderPreview){
+    document.getElementById("layout-section").scrollIntoView({behavior: "smooth", block: "start"});
+    if(!reduceMotionOn() && !LAYOUT.rafId) LAYOUT.rafId = requestAnimationFrame(builderAnimLoop);
+    else drawLayout();
+    builderStatus("Previewing “" + (document.getElementById("builder-name").value || "untitled") +
+      "” on the layout canvas only — real lights untouched." +
+      (reduceMotionOn() ? " Reduced motion is on, so the preview is a static frame." : ""));
+  } else {
+    if(LAYOUT.rafId){ cancelAnimationFrame(LAYOUT.rafId); LAYOUT.rafId = null; }
+    drawLayout();
+    builderStatus("Preview stopped. Live bridge preview resumes on the layout canvas.");
+  }
+}
+async function builderPlayOnLights(){
+  const info = builderPatternInfo(builderPatternName());
+  if(info && info.flashing && !builderStrobeAcked()){
+    document.getElementById("builder-strobe-warn").style.display = "";
+    document.getElementById("builder-strobe-ack").focus();
+    builderStatus("⚠️ This pattern flashes — tick the strobe confirmation in the warning banner before playing it on the lights.");
+    return;
+  }
+  const id = document.getElementById("builder-editing-id").value;
+  if(!id){
+    alert("Save the scene first, then play it on the lights.");
+    document.getElementById("builder-save-btn").focus();
+    return;
+  }
+  try{
+    // scenes/start expects the existing field name "scene" (see bridge.py).
+    await api("/api/scenes/start", {method: "POST", body: JSON.stringify({
+      scene: id, speed: Math.round((0.2 + builderSpeedVal() * 1.8) * 100) / 100})});
+    if(typeof playingId !== "undefined") playingId = id;
+    if(typeof refreshSceneCards === "function") refreshSceneCards();
+    builderStatus("▶ Playing “" + (document.getElementById("builder-name").value || id) + "” on the lights.");
+  }catch(e){
+    alert("Play failed: " + (e && e.message ? e.message : e));
+  }
+}
+
+/* ---------- show-night dashboard ---------- */
+function dashSet(id, text){ const el = document.getElementById(id); if(el) el.textContent = text; }
+async function refreshDashboard(){
+  // What's playing: sequence / show / song.
+  let nowTxt = "Nothing playing", nowSub = "";
+  try{
+    const sq = await api("/api/sequences/status");
+    if(sq && sq.running) { nowTxt = "Sequence: " + (sq.name || sq.sequence_id); nowSub = "Bar " + ((sq.bar || 0) + 1) + " · Beat " + ((sq.beat || 0) + 1) + (sq.bpm ? " · " + sq.bpm + " BPM" : ""); }
+  }catch(e){}
+  try{
+    const sh = await api("/api/shows/status");
+    if(sh && sh.running){
+      nowTxt = "Show: " + (sh.name || sh.show_id);
+      nowSub = "Item " + ((sh.item_index ?? 0) + 1) + "/" + (sh.items_total || "?") + " · Bar " + ((sh.bar || 0) + 1);
+    }
+  }catch(e){}
+  try{
+    const mu = await api("/api/music/status");
+    const tp = mu && mu.now_playing;
+    if(tp){
+      const song = (tp.name || "") + (tp.artists && tp.artists.length ? " — " + tp.artists.join(", ") : "");
+      if(nowTxt === "Nothing playing"){ nowTxt = "♪ " + (song || "Music playing"); }
+      else nowSub = (nowSub ? nowSub + " · " : "") + "♪ " + song;
+    }
+    if(mu && mu.music_sync && mu.music_sync.running && nowTxt === "Nothing playing"){
+      nowTxt = "Music sync running";
+    }
+  }catch(e){}
+  if(typeof playingId !== "undefined" && playingId){
+    const s = (typeof scenes !== "undefined" ? scenes : []).find(function(x){ return x.id === playingId; });
+    if(s && nowTxt === "Nothing playing"){ nowTxt = "Scene: " + s.name; nowSub = s.pattern || ""; }
+  }
+  dashSet("dash-now", nowTxt);
+  dashSet("dash-now-sub", nowSub || "No sequence, show, or song is running.");
+  // What's next + schedule status.
+  try{
+    const nx = await api("/api/schedule/next");
+    if(nx && nx.next_start){
+      dashSet("dash-next", (nx.entry_name || nx.entry_id || "Scheduled run"));
+      dashSet("dash-next-sub", "Starts " + nx.next_start + (nx.next_stop ? " · stops " + nx.next_stop : ""));
+    } else {
+      dashSet("dash-next", "Nothing scheduled");
+      dashSet("dash-next-sub", "No enabled entry has an upcoming run.");
+    }
+    const dis = nx && (nx.disarmed || nx.manual_hold);
+    dashSet("dash-sched", dis ? "Disarmed / held" : ((nx && nx.next_start) ? "Armed" : "No runs"));
+    dashSet("dash-sched-sub", dis
+      ? "The scheduler is disarmed or on manual hold — re-arm it from the Schedule section."
+      : ((nx && nx.next_start) ? "Next run is scheduled." : "Add a schedule entry to run shows automatically."));
+  }catch(e){
+    dashSet("dash-next", "Unavailable");
+    dashSet("dash-next-sub", "Scheduler not responding yet.");
+    dashSet("dash-sched", "Unavailable");
+    dashSet("dash-sched-sub", "Scheduler not responding yet.");
+  }
+  // Lights online/offline (discovery list is what the bridge knows).
+  const list = (typeof devices !== "undefined" ? devices : []);
+  dashSet("dash-lights", list.length + " light" + (list.length === 1 ? "" : "s"));
+  dashSet("dash-lights-sub", list.length ? list.map(function(d){ return d.name; }).join(" · ") : "No lights discovered — rescan from the Lights section.");
+  // Show state.
+  try{
+    const st = await api("/api/show-state");
+    const s = (st && st.state) || "off";
+    dashSet("dash-state", s);
+    dashSet("dash-state-sub", s === "off" ? "Show is off." : s === "attract" ? "Attract: gentle idle loop." : "Show: the full show is running.");
+  }catch(e){
+    dashSet("dash-state", "—");
+    dashSet("dash-state-sub", "Show-state API not responding yet.");
+  }
+  dashSet("dash-updated", "Dashboard updated " + new Date().toLocaleTimeString() + ".");
+}
+async function dashStartShow(){
+  try{ await setShowState("show"); }catch(e){ alert("Could not start the show: " + (e && e.message ? e.message : e)); return; }
+  refreshDashboard();
+}
+async function dashStopShow(){
+  try{ await setShowState("off"); }catch(e){}
+  try{ if(typeof stopSequence === "function") await stopSequence(); }catch(e){}
+  try{ if(typeof stopShow === "function") await stopShow(); }catch(e){}
+  try{ if(typeof stopScene === "function") await stopScene(); }catch(e){}
+  refreshDashboard();
+}
+async function shareGuestLink(){
+  const url = location.origin + "/guest";
+  const st = document.getElementById("guest-link-status");
+  const done = function(msg){ if(st) st.textContent = msg; };
+  try{
+    await navigator.clipboard.writeText(url);
+    done("Guest link copied: " + url + " — share it with visitors; it is read-only, no controls.");
+  }catch(e){
+    const ta = document.createElement("textarea");
+    ta.value = url;
+    document.body.appendChild(ta);
+    ta.select();
+    try{ document.execCommand("copy"); done("Guest link copied: " + url + " — share it with visitors; it is read-only, no controls."); }
+    catch(e2){ done("Guest link: " + url + " — copy it manually. It is read-only, no controls."); }
+    ta.remove();
+  }
+}
+
+/* ---------- keyboard navigation ---------- */
+function selectSeqStep(ti, si, el){
+  if(typeof selectedStep !== "undefined") selectedStep = {track: ti, step: si};
+  document.querySelectorAll("#seq-tl-wrap .seq-step").forEach(function(n){ n.classList.remove("sel"); });
+  if(el) el.classList.add("sel");
+  if(typeof renderStepEditor === "function") renderStepEditor();
+}
+function moveSelectedStep(dBeats, dTracks){
+  if(typeof editingSeq === "undefined" || !editingSeq || typeof selectedStep === "undefined" || !selectedStep) return false;
+  const t = editingSeq.tracks[selectedStep.track];
+  const s = t && t.steps[selectedStep.step];
+  if(!s) return false;
+  if(dTracks !== 0){
+    const nt = selectedStep.track + dTracks;
+    if(nt < 0 || nt >= editingSeq.tracks.length) return false;
+    const dest = editingSeq.tracks[nt];
+    if(typeof stepsOverlap === "function" && stepsOverlap(dest.steps, s.start_bar, s.bars, -1)) return false;
+    t.steps.splice(selectedStep.step, 1);
+    dest.steps.push(s);
+    dest.steps.sort(function(a, b){ return a.start_bar - b.start_bar; });
+    selectedStep = {track: nt, step: dest.steps.indexOf(s)};
+  } else {
+    const total = editingSeq.bars || 32;
+    const nb = Math.max(0, Math.min(total - s.bars, Math.round(s.start_bar * 4 + dBeats) / 4));
+    if(typeof stepsOverlap === "function" && stepsOverlap(t.steps, nb, s.bars, selectedStep.step)) return false;
+    s.start_bar = nb;
+  }
+  if(typeof seqDirty === "function") seqDirty();
+  if(typeof renderTimeline === "function") renderTimeline();
+  if(typeof renderStepEditor === "function") renderStepEditor();
+  const el = document.querySelector("#seq-tl-wrap .seq-step[data-track=\"" + selectedStep.track + "\"][data-step=\"" + selectedStep.step + "\"]");
+  if(el) el.focus();
+  return true;
+}
+function initKeyboard(){
+  document.addEventListener("keydown", function(ev){
+    const tag = (ev.target && ev.target.tagName) || "";
+    if(tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    const stepEl = ev.target && ev.target.closest ? ev.target.closest(".seq-step") : null;
+    if(stepEl){
+      const beats = ev.shiftKey ? 4 : 1;
+      if(ev.key === "ArrowLeft"){ ev.preventDefault(); moveSelectedStep(-beats, 0); }
+      else if(ev.key === "ArrowRight"){ ev.preventDefault(); moveSelectedStep(beats, 0); }
+      else if(ev.key === "ArrowUp"){ ev.preventDefault(); moveSelectedStep(0, -1); }
+      else if(ev.key === "ArrowDown"){ ev.preventDefault(); moveSelectedStep(0, 1); }
+      return;
+    }
+    if(ev.target && ev.target.id === "layout-canvas"){
+      const step = ev.shiftKey ? 5 : 1;
+      let dx = 0, dy = 0;
+      if(ev.key === "ArrowLeft") dx = -step;
+      else if(ev.key === "ArrowRight") dx = step;
+      else if(ev.key === "ArrowUp") dy = -step;
+      else if(ev.key === "ArrowDown") dy = step;
+      else return;
+      ev.preventDefault();
+      moveSelectedLayoutLight(dx, dy);
+    }
+  });
+  document.addEventListener("keyup", function(ev){
+    if(ev.target && ev.target.id === "layout-canvas") savePendingLayoutLight();
+  });
+}
+
+/* ---------- boot ---------- */
+function initSprint4(){
+  initReduceMotion();
+  initLayoutCanvas();
+  initKeyboard();
+  builderRenderPalettes();
+  builderRenderColors();
+  const pat = document.getElementById("builder-pattern");
+  if(pat) pat.addEventListener("change", builderOnPatternChange);
+  // Main boot loads patterns/scenes/devices async; retry until they land.
+  let tries = 0;
+  const tick = function(){
+    tries++;
+    if(typeof seqPatterns !== "undefined" && seqPatterns.length) loadBuilderPatterns();
+    else if(tries === 3) loadBuilderPatterns();
+    if(typeof devices !== "undefined" && devices.length && !LAYOUT.data) loadLayout();
+    if(tries < 20 && (!LAYOUT.data || !builderPatterns.length)) setTimeout(tick, 500);
+  };
+  tick();
+  loadLayout();
+  loadBuilderPatterns();
+  refreshDashboard();
+  setInterval(refreshDashboard, 10000);
+  // Keep the layout zone list fresh once rooms/zones load.
+  setTimeout(fillLayoutZoneLink, 3000);
+  setTimeout(fillLayoutZoneLink, 8000);
+}
+if(document.readyState === "loading"){
+  document.addEventListener("DOMContentLoaded", initSprint4);
+} else {
+  initSprint4();
+}
+
+/* Expose the functions the inline onclick handlers need. */
+window.loadLayout = loadLayout;
+window.saveLayout = saveLayout;
+window.saveLayoutRegion = saveLayoutRegion;
+window.deleteLayoutRegion = deleteLayoutRegion;
+window.cancelLayoutRegionEdit = cancelLayoutRegionEdit;
+window.builderApplyPalette = builderApplyPalette;
+window.builderSetColor = builderSetColor;
+window.builderRemoveColor = builderRemoveColor;
+window.builderAddColor = builderAddColor;
+window.builderTogglePreview = builderTogglePreview;
+window.builderSave = builderSave;
+window.builderPlayOnLights = builderPlayOnLights;
+window.builderReset = builderReset;
+window.builderDelete = builderDelete;
+window.builderDeleteScene = builderDeleteScene;
+window.loadSceneIntoBuilder = loadSceneIntoBuilder;
+window.dashStartShow = dashStartShow;
+window.dashStopShow = dashStopShow;
+window.shareGuestLink = shareGuestLink;
+window.selectSeqStep = selectSeqStep;
+window.refreshDashboard = refreshDashboard;
+})();
+
 </script>
 <script>
 if ("serviceWorker" in navigator) {

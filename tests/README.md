@@ -100,6 +100,32 @@ directories, and the engine tests use stub send functions / clocks.
   consumers, onset detection on synthetic bursts, tap-off default
   leaving BeatClock behaviour unchanged, and tap-live source
   switching with quiet fallback to BPM.
+- `test_layout.py` (Sprint 4, worker A) — `layout.py`: validation
+  (bad version, out-of-range coords, duplicate region ids),
+  point-in-rect/polygon (ray casting, on-edge counts as inside),
+  first-region-wins on overlap, place inside a region joins the
+  zone / outside leaves it unzoned, corrupt file loads as a clean
+  default, zone sync through the same save path as the zone routes.
+- `test_preview.py` (Sprint 4, worker A) — `preview.py`: source
+  priority (music_sync > sequence/show > scene > effects > idle),
+  frame_id increments only on a colour change, `null` for devices
+  with no colour from the active source, zero-device case, and the
+  preview frame tracking the engine's `last_frame` for the same tick.
+- `test_custom_scenes.py` (Sprint 4, worker A) —
+  `custom_scenes.py`: validation (bad pattern, bad palette, bad
+  speed/intensity, empty name), CRUD round-trip, public shape
+  (`"custom": true`, hex palette) vs engine shape (`as_scene`).
+- `test_api_layout_preview.py` (Sprint 4, worker A) — bridge.py
+  integration: layout GET/PUT/place/zones (201/400/404
+  conventions), preview route (source priority, frame_id), custom
+  scene CRUD + start via the SceneEngine path, `GET /guest`, and
+  the `layout` / `custom_scenes` / `preview` keys in `/api/status`.
+- `test_guest.py` (Sprint 4, worker C) — `static/guest.html`:
+  read-only page (no mutating fetch, no forms, no buttons/inputs),
+  only the five allowed GET endpoints referenced, no external
+  script/style, no-show case handled, state shown as text (not
+  colour-only), plus the `/guest` route returning HTML and the
+  `reduce-motion-toggle` present in `index.html`.
 
 ## Notes (worker A files)
 

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guest view — Govee Hue light show</title>
+<meta name="description" content="Read-only guest view of the Govee Hue light show: what's playing now and when the next show runs.">
+<style>
+  :root {
+    --bg: #0b0e13;
+    --card: #161b22;
+    --border: #2a3342;
+    --text: #f2f5f9;
+    --muted: #aab6c6;
+    --accent: #7c5cff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; padding: 20px 16px 40px;
+    -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 640px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 8px; }
+  h1 { font-size: 28px; font-weight: 700; letter-spacing: .3px; }
+  h1 .hue {
+    background: linear-gradient(90deg,#ff5f6d,#ffc371,#7c5cff,#00d4ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .readonly {
+    text-align: center; color: var(--muted); font-size: 15px;
+    margin-bottom: 20px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 20px; margin-bottom: 14px;
+  }
+  .card h2 {
+    font-size: 13px; text-transform: uppercase; letter-spacing: 1.4px;
+    color: var(--muted); margin-bottom: 10px;
+  }
+  .big { font-size: 26px; font-weight: 700; line-height: 1.25; }
+  .sub { font-size: 17px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
+  .state-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .badge {
+    display: inline-block; font-size: 18px; font-weight: 700;
+    border: 2px solid var(--border); border-radius: 999px; padding: 6px 18px;
+  }
+  .badge.off { color: #aab6c6; }
+  .badge.attract { color: #00d4ff; border-color: #00d4ff; }
+  .badge.show { color: #b7a6ff; border-color: var(--accent); }
+  .kv { display: flex; justify-content: space-between; gap: 16px;
+        font-size: 17px; padding: 7px 0; }
+  .kv + .kv { border-top: 1px solid var(--border); }
+  .kv .k { color: var(--muted); flex-shrink: 0; }
+  .kv .v { text-align: right; font-weight: 600; }
+  .dots { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+  .dots .dot {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: #2a3342; border: 2px solid var(--border);
+  }
+  .note { font-size: 15px; color: var(--muted); line-height: 1.5; }
+  .conn { text-align: center; font-size: 14px; color: var(--muted); margin-top: 18px; }
+  .conn .bad { color: #ffb000; font-weight: 600; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 24px; }
+  /* No animation on this page: it must stay readable and calm at a distance,
+     and respect reduced-motion without needing a toggle. */
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><span class="hue">Govee</span> Hue — Guest view</h1>
+  </header>
+  <p class="readonly">Read-only view — this page shows the show, it cannot change the lights.</p>
+
+  <section class="card" aria-labelledby="now-h">
+    <h2 id="now-h">Now playing</h2>
+    <p class="big" id="now-title">Checking…</p>
+    <p class="sub" id="now-sub"></p>
+    <div class="dots" id="dots" role="img" aria-label="Light colours" hidden></div>
+    <p class="sub" id="dots-count" hidden></p>
+  </section>
+
+  <section class="card" aria-labelledby="state-h">
+    <h2 id="state-h">House state</h2>
+    <div class="state-line">
+      <span class="badge off" id="state-badge">—</span>
+      <span class="sub" id="state-detail" style="margin-top:0"></span>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="sched-h">
+    <h2 id="sched-h">Schedule</h2>
+    <div class="kv"><span class="k">Next show starts</span><span class="v" id="next-start">—</span></div>
+    <div class="kv"><span class="k">Next show stops</span><span class="v" id="next-stop">—</span></div>
+    <p class="sub" id="sched-note"></p>
+  </section>
+
+  <p class="conn" id="conn">Connecting to the bridge…</p>
+  <footer>Govee LAN Bridge · guest view · <span id="updated"></span></footer>
+</main>
+
+<script>
+"use strict";
+/* Guest view: read-only by construction. It issues only GET requests
+   to the five endpoints below, never sends a body, and contains no
+   buttons, inputs or forms — there is nothing here that can change
+   the lights. It loads no external scripts or styles. */
+var POLL_MS = 5000;
+var previewAvailable = null; /* null = untested, true/false = probed once */
+
+function $(id) { return document.getElementById(id); }
+
+function esc(s) { return String(s == null ? "" : s); }
+
+function fmtTime(iso) {
+  if (!iso) return "—";
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return esc(iso);
+  return d.toLocaleString(undefined, {
+    weekday: "short", month: "short", day: "numeric",
+    hour: "numeric", minute: "2-digit"
+  });
+}
+
+function songName(song) {
+  if (!song) return null;
+  if (typeof song === "string") return song;
+  if (typeof song === "object") return song.name || song.title || null;
+  return null;
+}
+
+/* /api/preview returns {devices: {id: [r,g,b] | null}, source,
+   frame_id}; also accept {lights:[{name, color:[r,g,b]|hex}]}, a map
+   of id -> [r,g,b], or an array of [r,g,b] / {color} items. Anything
+   unrecognised renders nothing rather than failing. */
+function dotColour(item) {
+  var c = null;
+  if (Array.isArray(item)) c = item;
+  else if (item && typeof item === "object") c = item.color || item.rgb || null;
+  if (Array.isArray(c) && c.length >= 3) {
+    return "rgb(" + (+c[0]) + "," + (+c[1]) + "," + (+c[2]) + ")";
+  }
+  if (item && typeof item === "object" && typeof item.hex === "string") return item.hex;
+  if (typeof item === "string" && item.charAt(0) === "#") return item;
+  return null;
+}
+
+function renderDots(data) {
+  var host = $("dots"), count = $("dots-count");
+  var items = [];
+  if (Array.isArray(data)) items = data;
+  else if (data && Array.isArray(data.lights)) items = data.lights;
+  else if (data && data.devices && typeof data.devices === "object") items = Object.keys(data.devices).map(function (k) { return { name: k, color: data.devices[k] }; });
+  else if (data && typeof data === "object") items = Object.keys(data).map(function (k) { return data[k]; });
+  var colours = [];
+  items.slice(0, 40).forEach(function (item) {
+    var colour = dotColour(item);
+    if (colour) colours.push({ colour: colour, name: (item && item.name) || (item && item.id) || "" });
+  });
+  if (!colours.length) { host.hidden = true; count.hidden = true; return; }
+  host.innerHTML = "";
+  colours.forEach(function (d, i) {
+    var span = document.createElement("span");
+    span.className = "dot";
+    span.style.background = d.colour;
+    span.setAttribute("aria-label", "Light " + (d.name || (i + 1)) + ": " + d.colour);
+    span.title = d.name ? d.name + " — " + d.colour : d.colour;
+    host.appendChild(span);
+  });
+  host.hidden = false;
+  count.textContent = colours.length + (colours.length === 1 ? " light" : " lights");
+  count.hidden = false;
+}
+
+function render(status, next, shows, sequences) {
+  var showState = (status && status.show_state) || {};
+  var state = showState.state || "off";
+  var badge = $("state-badge");
+  badge.textContent = state.charAt(0).toUpperCase() + state.slice(1);
+  badge.className = "badge " + (state === "show" ? "show" : state === "attract" ? "attract" : "off");
+  $("state-detail").textContent =
+    state === "show" ? "The show is on." :
+    state === "attract" ? "Idle — a gentle loop is running." :
+    "The house is settled to a calm static scene.";
+
+  /* What's playing: a running show wins, then a running sequence,
+     then music sync / a scene, then nothing. */
+  var title = "No show running";
+  var sub = "";
+  var showRunning = shows && shows.running;
+  var seqRunning = sequences && sequences.running;
+  if (showRunning) {
+    title = shows.name || "Show running";
+    var song = songName(shows.current_song);
+    var parts = [];
+    if (shows.current_sequence_id) parts.push("Sequence " + shows.current_sequence_id);
+    if (typeof shows.item_index === "number" && typeof shows.items_total === "number" && shows.items_total)
+      parts.push("Item " + (shows.item_index + 1) + " of " + shows.items_total);
+    if (shows.loop) parts.push("Looping");
+    if (song) parts.push("♪ " + song);
+    sub = parts.join(" · ");
+  } else if (seqRunning) {
+    title = sequences.name || "Sequence running";
+    var seqParts = [];
+    if (sequences.bpm) seqParts.push(sequences.bpm + " BPM");
+    if (typeof sequences.bar === "number") seqParts.push("Bar " + (sequences.bar + 1));
+    sub = seqParts.join(" · ");
+  } else {
+    var ms = status && status.music_sync;
+    var sync = status && status.sync;
+    var scene = status && status.scene;
+    if (ms && ms.running) {
+      title = "Music sync" + (ms.pattern ? " — " + ms.pattern : "");
+      var msParts = [];
+      if (ms.bpm) msParts.push(ms.bpm + " BPM");
+      msParts.push(ms.beat_locked ? "Beat locked" : "No beat lock");
+      if (ms.strobe_enabled) msParts.push("Strobe on, " + (ms.effective_flash_hz || "?") + " Hz");
+      sub = msParts.join(" · ");
+    } else if (sync && sync.running && sync.track) {
+      title = "♪ " + sync.track;
+      sub = "Spotify sync";
+    } else if (scene && scene.active) {
+      title = "Scene: " + scene.active;
+      sub = "A scene is playing.";
+    }
+  }
+  $("now-title").textContent = title;
+  $("now-sub").textContent = sub;
+
+  /* Schedule. */
+  var nextStart = next ? next.next_start : null;
+  var nextStop = next ? next.next_stop : null;
+  $("next-start").textContent = nextStart ? fmtTime(nextStart) : "No show scheduled";
+  $("next-stop").textContent = nextStop ? fmtTime(nextStop) : "—";
+  var note = "";
+  if (next) {
+    if (next.disarmed) note = "The schedule is disarmed — no show will start until it is re-armed.";
+    else if (next.manual_hold_until) note = "Paused by a manual stop until " + fmtTime(next.manual_hold_until) + ".";
+    else if (next.entry_name) note = "Next entry: " + next.entry_name + ".";
+    else if (!nextStart && !nextStop) note = "No show scheduled.";
+  }
+  if (!showRunning && !seqRunning && nextStart) {
+    $("now-sub").textContent = (sub ? sub + " · " : "") + "Next show " + fmtTime(nextStart) + ".";
+  }
+  $("sched-note").textContent = note;
+
+  var lights = status ? status.devices : null;
+  $("conn").innerHTML = "Bridge connected" + (typeof lights === "number" ? " · " + lights + (lights === 1 ? " light" : " lights") : "");
+  $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
+}
+
+function poll() {
+  Promise.all([
+    fetch("/api/status").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+    fetch("/api/schedule/next").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+    fetch("/api/shows/status").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+    fetch("/api/sequences/status").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+  ]).then(function (results) {
+    var status = results[0], next = results[1], shows = results[2], sequences = results[3];
+    if (!status && !next && !shows && !sequences) {
+      $("conn").innerHTML = '<span class="bad">Bridge unreachable — retrying…</span>';
+      return;
+    }
+    render(status, next, shows, sequences);
+  });
+  /* The live preview endpoint is probed once: if it answers, its
+     dots join the poll; if it 404s (not built yet) the dots row
+     stays hidden and is never retried. */
+  if (previewAvailable === null) {
+    previewAvailable = false;
+    fetch("/api/preview").then(function (r) {
+      if (!r.ok) return;
+      previewAvailable = true;
+      return r.json();
+    }).then(function (data) { if (data) renderDots(data); }).catch(function () {});
+  } else if (previewAvailable) {
+    fetch("/api/preview").then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) { if (data) renderDots(data); }).catch(function () {});
+  }
+}
+
+poll();
+setInterval(poll, POLL_MS);
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden) poll();
+});
+</script>
+</body>
+</html>

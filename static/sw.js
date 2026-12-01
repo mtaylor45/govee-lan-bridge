@@ -4,7 +4,7 @@
  * /api/* so live device state is NEVER served stale. Bump SHELL_CACHE when
  * index.html changes.
  */
-const SHELL_CACHE = "govee-hue-shell-v4";
+const SHELL_CACHE = "govee-hue-shell-v5";
 
 const SHELL_ASSETS = [
   "/",
@@ -14,7 +14,8 @@ const SHELL_ASSETS = [
   "/favicon.ico",
   "/favicon.png",
   "/favicon-32.png",
-  "/apple-touch-icon.png"
+  "/apple-touch-icon.png",
+  "static/guest.html"
 ];
 
 self.addEventListener("install", (event) => {
