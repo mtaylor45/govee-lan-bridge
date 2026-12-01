@@ -185,11 +185,44 @@ audio-analysis API to new apps in November 2024).
   `POST /api/music/scan {"root": "/music"}`.
 - **Streams** (Spotify, Plexamp) use a BPM fallback: a free-running
   beat clock from track metadata, re-synced on elapsed-time reports.
-  True live beat detection for streams needs a player on the analysis
-  host to tap (design §5, Option B) — not built yet.
+  True live beat detection for streams is available via the **live
+  audio tap** (design §5, Option B): run a player on the analysis
+  host (e.g. `snapclient` with a PCM pipe backend, or any player
+  that can write raw 16-bit PCM to a pipe or TCP socket) and point
+  the bridge at it with `data/live_tap.json`, e.g.
+  `{"type": "pipe", "path": "/tmp/snapcast.pcm", "sample_rate": 48000,
+  "channels": 1}` (or `{"type": "tcp", "host": "127.0.0.1",
+  "port": 5000, ...}`). The tap runs onset detection in real time
+  (aubio when installed, otherwise a small stdlib energy detector)
+  and the beat clock locks to the measured onsets (source
+  `live_tap`, latency reported in `GET /api/music/status`); when
+  the tap goes quiet it falls back to the BPM clock. No config file
+  means no tap and unchanged behaviour. A room microphone is never
+  a tap source. See `audio/live_tap.py` for the full host setup.
+- **Auto-choreography** (`POST /api/music-sync/auto`): when no
+  sequence exists for a song, the engine picks patterns from the
+  track's analysed energy curve — verse → pulse, chorus → chase /
+  rainbow, buildup → buildup, drop → flashes (strobe opt-in only,
+  otherwise chase) — switching patterns at bar boundaries. With no
+  analysis it falls back to verse/chorus alternation on 8-bar
+  blocks. See `auto_choreo.py`.
+- **Scheduler + show states** (Sprint 3): calendar entries
+  (`/api/schedule`) start/stop shows on fixed times or sunset
+  (computed locally from latitude/longitude, no external service),
+  with recurring rules, per-day overrides, and blackout dates; a
+  manual stop holds the schedule until the next start. The house is
+  always in one state — `off` / `attract` / `show` (`/api/show-state`)
+  — attract is a gentle slow fade, off settles to a calm static
+  scene, never dark. **Emergency stop** (`POST /api/emergency-stop`)
+  halts every engine and lands the calm frame within a second, and
+  disarms the scheduler until re-armed (`POST /api/schedule/enable`).
+  See `scheduler.py`, `show_state.py`, `emergency.py`.
 - **Plex** works two ways: as a provider inside Music Assistant
   (preferred — behaves like any other source), or Plexamp playing
-  directly, which the bridge follows via Plex sessions.
+  directly, which the bridge follows via Plex sessions
+  (`GET /api/plexamp/status`, `POST /api/plexamp/config`; config in
+  `data/plexamp.json` or `PLEX_URL`/`PLEX_TOKEN`, off by default).
+  See `plexamp.py`.
 
 ## Presets
 
@@ -280,6 +313,15 @@ flash rate before it starts.
 | POST | `/api/music-sync/start` | `{"pattern", "target_type", "target_id", "params", "palette", "transition"?}` start a beat-driven show |
 | POST | `/api/music-sync/stop` | stop music sync |
 | GET | `/api/music-sync/status` | music sync state + beat lock + flash rate |
+| POST | `/api/music-sync/auto` | `{"target_type", "target_id", "palette", "strobe_allowed", "track"?}` (or a single `"target": "all" / "room:<id>" / "zone:<id>"`) start auto-choreography for the current MA track (503 when nothing is playing and no fallback is possible) |
+| GET | `/api/music-sync/auto/status` | auto-choreographer state: active, current/next segment, track |
+| GET/POST | `/api/schedule` | list / create schedule entries (fixed time or sunset, recurring, overrides, blackouts) |
+| GET/PUT/DELETE | `/api/schedule/<id>` | get / update / delete one entry |
+| GET | `/api/schedule/next` | next start/stop + entry name, disarmed flag, manual hold |
+| POST | `/api/schedule/enable`, `/api/schedule/disable` | re-arm (clears disarm + hold) / disarm the scheduler |
+| GET/POST | `/api/show-state` | get / set the house state (`off` / `attract` / `show`; 400 on illegal transition) |
+| POST | `/api/emergency-stop` | halt every engine, land a calm static frame, disarm the scheduler |
+| GET/POST | `/api/plexamp/status`, `/api/plexamp/config` | Plexamp direct-follow status / config (`server_url`, `token`, `player_name`, `enabled`; token never echoed back) |
 | POST | `/api/music/analyze` | `{"path"}` analyse one local file (aubio) |
 | POST/GET | `/api/music/scan` | start / check a library analysis scan `{"root"}` |
 | GET/POST | `/api/presets`, `/api/presets/tags` | list (filter `?tag=&favorite=`), create, all tags |
@@ -386,9 +428,11 @@ put Tailscale HTTPS (`tailscale serve`) in front of the bridge.
 │                        # music-sync engines, rooms/zones, presets, Spotify
 ├── ma_client.py         # Music Assistant websocket client
 ├── music_sync.py        # MusicSyncEngine: pulse/chase/strobe/flashes/buildup
+├── auto_choreo.py       # AutoChoreographer: energy-curve -> pattern plan
 ├── presets.py           # Preset store (data/presets.json)
 ├── audio/
-│   └── beatclock.py     # aubio pre-analysis + BPM-fallback beat clock
+│   ├── beatclock.py     # aubio pre-analysis + BPM-fallback beat clock
+│   └── live_tap.py      # Live audio tap (Option B): PCM pipe/TCP + onsets
 ├── static/              # Web UI + PWA (manifest, service worker, icons)
 ├── docs/
 │   └── music-sync-design.md   # Design doc: Docker + Music Assistant + presets

@@ -15,10 +15,13 @@ so the bridge derives the beat itself, in layers:
   volume envelope — used when A is unavailable, and as the safety net
   that keeps lights moving rather than stuck.
 
-**Option B — live audio tap — is deliberately NOT implemented here.**
-See :class:`LiveAudioTap`: it needs a player on the analysis host
-whose output can be tapped (loopback/pipe), which is a deployment
-decision still open (design §5, option B; §12 decision 2).
+**Option B — live audio tap — implemented in ``audio/live_tap.py``
+(Sprint 3).** A player on the analysis host (e.g. a Snapcast client)
+pipes 16-bit PCM to the bridge; the tap runs onset detection in real
+time and this clock locks to the measured onsets (source
+``"live_tap"``). The tap is optional and off by default (config in
+``data/live_tap.json``); when it goes quiet the clock falls back to
+its previous source. See :class:`LiveAudioTap` in ``live_tap.py`.
 
 No microphone is used anywhere in this module, by design.
 """
@@ -40,6 +43,14 @@ try:
     import aubio as _aubio
 except ImportError:  # pragma: no cover - degraded mode
     _aubio = None
+
+try:
+    from .live_tap import LiveAudioTap
+except ImportError:  # pragma: no cover - beatclock imported standalone
+    try:
+        from live_tap import LiveAudioTap
+    except ImportError:
+        LiveAudioTap = None
 
 AUDIO_EXTS = {".mp3", ".flac", ".wav", ".ogg", ".m4a", ".aac", ".opus",
               ".wma", ".aif", ".aiff"}
@@ -153,30 +164,17 @@ def scan_library(root, analysis_dir, progress_cb=None):
 
 
 # ----------------------------------------------------------------------------
-# Option B — live audio tap (NOT IMPLEMENTED — stub by design)
+# Option B — live audio tap (Sprint 3; see audio/live_tap.py)
 # ----------------------------------------------------------------------------
 
-class LiveAudioTap:
-    """Live audio tap for streams (design §5, Option B) — NOT implemented.
-
-    This is the piece that would give true beat/onset detection for
-    Spotify and Plexamp streams: a player runs on the analysis host
-    (e.g. a Snapcast client or DLNA renderer in the stack), the
-    bridge taps that player's output (loopback / pipe) and runs aubio
-    onset detection in real time (~50–150 ms latency).
-
-    It is a stub on purpose: which player, and where the audio flows,
-    is a deployment decision still open (design §12, decision 2).
-    Until it lands, streams use Option C (BPM fallback) and local
-    files use Option A. Do not fake a tap from a room microphone —
-    the design explicitly rejects that (voices, TV, Elaria).
-    """
-
-    def __init__(self, *args, **kwargs):
-        raise NotImplementedError(
-            "LiveAudioTap (design §5 Option B) is not implemented yet: "
-            "it needs a player on the analysis host whose output can be "
-            "tapped. See docs/music-sync-design.md §5.")
+# LiveAudioTap is implemented in audio/live_tap.py and imported above.
+# It reads 16-bit PCM from a pipe or TCP socket fed by a player on the
+# analysis host (e.g. a Snapcast client) and runs onset detection in
+# real time. It is OPTIONAL and OFF by default: no config in
+# data/live_tap.json means no tap, and the clock behaves exactly as
+# before (Option A / Option C). A room microphone is deliberately NOT
+# a tap source — the design explicitly rejects that (voices, TV,
+# Elaria). See audio/live_tap.py for the host setup.
 
 
 # ----------------------------------------------------------------------------
@@ -186,10 +184,14 @@ class LiveAudioTap:
 class BeatClock:
     """Phase-locked beat clock for one playing track.
 
-    Sources, in priority order: Option A analysis (beat grid), Option C
-    BPM (free-running, re-synced on elapsed-time reports). The clock
-    is anchored to the track start wall-clock time and re-anchored
-    whenever fresh elapsed time arrives, so drift stays bounded.
+    Sources, in priority order: Option B live tap (when a tap is
+    attached, running, and producing audio — source ``"live_tap"``),
+    Option A analysis (beat grid), Option C BPM (free-running,
+    re-synced on elapsed-time reports). The clock is anchored to the
+    track start wall-clock time and re-anchored whenever fresh
+    elapsed time arrives, so drift stays bounded. When the tap goes
+    quiet the clock falls back to the previous source (analysis/BPM)
+    without crashing.
     """
 
     def __init__(self, analysis_dir):
@@ -207,6 +209,51 @@ class BeatClock:
         self._track_start = None       # wall time of position 0
         self._paused_pos = 0.0         # position while paused
         self._playing = False
+        self._tap = None               # LiveAudioTap or None (off default)
+
+    # -- live tap (Option B) ------------------------------------------------
+
+    def set_live_tap(self, tap):
+        """Attach (or detach, with None) a LiveAudioTap.
+
+        While the tap is running and producing audio the clock's
+        effective source becomes ``"live_tap"``; when it goes quiet
+        the clock falls back to its previous source. Attaching a tap
+        does not change any existing Option A/C state.
+        """
+        with self._lock:
+            self._tap = tap
+
+    # Alias — both names are used in the Sprint 3 spec.
+    attach_tap = set_live_tap
+
+    def detach_tap(self):
+        with self._lock:
+            self._tap = None
+
+    @property
+    def live_tap(self):
+        with self._lock:
+            return self._tap
+
+    def _tap_live(self, now=None):
+        """True when an attached tap is running and audio arrived
+        recently (inside its quiet timeout)."""
+        tap = self._tap
+        if tap is None:
+            return False
+        try:
+            return bool(tap.is_live(now))
+        except Exception:
+            return False
+
+    def effective_source(self):
+        """Source the clock is actually using right now: "live_tap"
+        while the tap is live, else the Option A/C source."""
+        with self._lock:
+            if self._tap_live():
+                return "live_tap"
+            return self._source
 
     # -- track setup ---------------------------------------------------------
 
@@ -295,6 +342,8 @@ class BeatClock:
 
     def is_locked(self):
         with self._lock:
+            if self._tap_live():
+                return True
             return self._source is not None and self._playing
 
     @property
@@ -314,6 +363,10 @@ class BeatClock:
 
     def beat_interval(self):
         with self._lock:
+            if self._tap_live():
+                interval = self._tap.beat_interval()
+                if interval:
+                    return interval
             if self._source == "analysis" and len(self._beats) >= 2:
                 diffs = [b - a for a, b in
                          zip(self._beats, self._beats[1:])]
@@ -325,6 +378,27 @@ class BeatClock:
                 return 60.0 / self._bpm
             return None
 
+    def _tap_phase(self, now):
+        """(phase 0..1, beat_index) from live-tap onsets.
+
+        Phase runs from the most recent onset; the beat index counts
+        onsets seen plus whole beats extrapolated since the last one.
+        Falls back to the BPM interval when the tap has too few
+        onsets to measure one itself.
+        """
+        tap = self._tap
+        last = tap.last_onset_time()
+        count = tap.onset_count()
+        if last is None:
+            return 0.0, max(0, count - 1)
+        interval = tap.beat_interval()
+        if interval is None and self._bpm:
+            interval = 60.0 / self._bpm
+        if interval is None:
+            return 0.0, max(0, count - 1)
+        beats = max(0.0, now - last) / interval
+        return beats % 1.0, (count - 1) + int(beats)
+
     def phase_at(self, when=None):
         """(phase 0..1, beat_index) at wall time ``when`` (default now).
 
@@ -332,6 +406,8 @@ class BeatClock:
         """
         now = when if when is not None else time.time()
         with self._lock:
+            if self._tap_live(now):
+                return self._tap_phase(now)
             if self._source is None or not self._playing:
                 return None, None
             pos = self._position(now)
@@ -356,6 +432,19 @@ class BeatClock:
         """Wall-clock time of the next beat (for pre-triggering)."""
         now = when if when is not None else time.time()
         with self._lock:
+            if self._tap_live(now):
+                tap = self._tap
+                last = tap.last_onset_time()
+                interval = tap.beat_interval()
+                if interval is None and self._bpm:
+                    interval = 60.0 / self._bpm
+                if last is None or interval is None:
+                    return None
+                elapsed = max(0.0, now - last)
+                beats = elapsed / interval
+                # Next beat boundary at or after now.
+                n = int(beats) + (0 if beats == int(beats) else 1)
+                return last + n * interval
             if self._source is None or not self._playing:
                 return None
             pos = self._position(now)
@@ -379,6 +468,8 @@ class BeatClock:
         """
         now = when if when is not None else time.time()
         with self._lock:
+            if self._tap_live(now):
+                return max(0.0, min(1.0, float(self._tap.energy or 0.0)))
             if self._source is None or not self._playing:
                 return 0.0
             pos = self._position(now)
@@ -404,6 +495,10 @@ class BeatClock:
         """True when the current beat is a strong onset (flashes)."""
         now = when if when is not None else time.time()
         with self._lock:
+            if self._tap_live(now):
+                # Just after a measured onset counts as an accent.
+                phase, _idx = self._tap_phase(now)
+                return phase is not None and phase < 0.25
             if self._source is None or not self._playing:
                 return False
             _phase, idx = self.phase_at(now)
@@ -438,12 +533,23 @@ class BeatClock:
     def status(self):
         with self._lock:
             phase, idx = self.phase_at()
+            tap = self._tap
+            if tap is None:
+                tap_status = {"configured": False, "running": False,
+                              "latency_ms": None, "last_onset_s": None}
+            else:
+                try:
+                    tap_status = tap.status()
+                except Exception:
+                    tap_status = {"configured": True, "running": False,
+                                  "latency_ms": None, "last_onset_s": None}
             return {
                 "locked": self.is_locked(),
                 "playing": self._playing,
-                "source": self._source,
+                "source": self.effective_source(),
                 "bpm": self._bpm,
                 "track_id": self._track_id,
                 "beat_index": idx,
                 "phase": phase,
+                "tap": tap_status,
             }

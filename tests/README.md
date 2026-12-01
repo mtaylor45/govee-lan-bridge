@@ -56,6 +56,50 @@ directories, and the engine tests use stub send functions / clocks.
   music-sync loop (first frame blends toward the from-frame, the
   transition clears after its duration, the engine keeps running,
   `stop()` clears it).
+- `test_plexamp.py` (Sprint 3, worker C) — `plexamp.py`: config
+  validation + env overrides (`PLEX_URL` / `PLEX_TOKEN` win over
+  `data/plexamp.json`) + token masking in status, session-XML
+  parsing (no session / paused / playing / wrong player / video
+  ignored / playing preferred over paused), poll failure → one
+  warning then quiet with the thread alive, recovery resumes
+  following, and `on_track` / `on_stop` firing only on state
+  changes. No Plex server needed — canned XML via an injectable
+  fetcher.
+- `test_emergency.py` (Sprint 3, worker C) — `emergency.py`: every
+  stop callable invoked (in hand-off order) before the static
+  frame, disarm last, summary shape; one failing stop blocks
+  nothing; a stuck stop callable (5 s hang) still lands the stop
+  in under 1 s with the timeout recorded; calm frame is the
+  codebase's candle warm gold, not white.
+- `test_scheduler.py` (Sprint 3, worker A) — `scheduler.py`: NOAA
+  sunset maths against the published Purcellville times for
+  2026-12-01 (sunrise 7:10 AM EST, sunset 4:48 PM EST), entry
+  validation, recurrence / date-range / override / blackout rules,
+  `next_run`, the manual hold, the disarmed flag, and `tick`
+  start/stop behaviour through stub show callbacks (including
+  "a manual start does not cancel the next scheduled stop" and
+  "a manual stop is not restarted until the next scheduled start").
+- `test_show_state.py` (Sprint 3, worker A) — `show_state.py`:
+  legal transitions from every state, unknown-state 400s,
+  same-state no-op, attract/settle/clear callbacks through stub
+  engines, callback failure recorded not fatal, `refresh()`.
+- `test_api_schedule.py` (Sprint 3, worker A) — bridge.py
+  integration: schedule CRUD (201/400/404 conventions), `next`,
+  enable/disable (including hold clearing), show-state endpoints
+  (legal moves, 400s), `schedule` + `show_state` in `/api/status`,
+  and sequence/show stop routes recording a manual hold.
+- `test_auto_choreo.py` (Sprint 3, worker B) — `auto_choreo.py`:
+  plan generation from a synthetic analysis (verse/buildup/drop/
+  chorus mapping), no-analysis fallback (8-bar verse/chorus
+  alternation), strobe opt-in respected (no flashing pattern unless
+  allowed), determinism, and `run()` switching patterns at bar
+  boundaries with a stub engine/clock.
+- `test_live_tap.py` (Sprint 3, worker B) — `audio/live_tap.py`
+  and `audio/beatclock.py`: tap config validation (including the
+  microphone type being rejected), PCM pipe (real FIFO) + TCP
+  consumers, onset detection on synthetic bursts, tap-off default
+  leaving BeatClock behaviour unchanged, and tap-live source
+  switching with quiet fallback to BPM.
 
 ## Notes (worker A files)
 

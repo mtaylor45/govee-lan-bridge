@@ -275,6 +275,74 @@
     border-radius: 8px; padding: 7px 8px; font-size: 13px; flex: 1; min-width: 100px; }
   .dirty { color: #ffb000; font-size: 12px; font-weight: 600; }
 
+  /* ---- show control (Sprint 3) ---- */
+  #showcontrol { position: relative; }
+  #showcontrol-bar {
+    position: sticky; top: 58px; z-index: 15;
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 12px 14px; margin-top: 14px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    box-shadow: 0 8px 28px rgba(0,0,0,.45);
+  }
+  #showcontrol-bar .sc-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .state-badge {
+    font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px;
+    border: 1px solid var(--border); background: var(--card2); color: var(--muted);
+    text-transform: uppercase; letter-spacing: .8px;
+  }
+  .state-badge.off { color: #8b98a9; }
+  .state-badge.attract { color: #00d4ff; border-color: #00d4ff; box-shadow: 0 0 10px rgba(0,212,255,.35); }
+  .state-badge.show { color: #7c5cff; border-color: var(--accent); box-shadow: 0 0 10px rgba(124,92,255,.45); }
+  .state-badge.unavail { color: #ffb000; border-color: #ffb000; }
+  .state-btn { padding: 8px 14px; font-size: 12px; }
+  .state-btn.sel { border-color: var(--accent); color: #fff; background: var(--accent); }
+  #estop-btn {
+    margin-left: auto; border: 2px solid #ff3b3b; background: #ff3b3b; color: #fff;
+    font-size: 15px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
+    padding: 12px 22px; border-radius: 12px; cursor: pointer;
+    box-shadow: 0 0 18px rgba(255,59,59,.5);
+  }
+  #estop-btn:hover { background: #ff2222; }
+  #estop-btn.armed {
+    background: #ffb000; border-color: #ffb000; color: #14100a;
+    animation: estop-pulse .6s ease-in-out infinite alternate;
+    box-shadow: 0 0 22px rgba(255,176,0,.7);
+  }
+  @keyframes estop-pulse { from { transform: scale(1); } to { transform: scale(1.05); } }
+  #estop-btn:disabled { opacity: .45; cursor: default; animation: none; }
+  #rearm-btn {
+    border: 2px solid #2ecc71; background: #2ecc71; color: #062b16;
+    font-size: 14px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
+    padding: 10px 20px; border-radius: 12px; cursor: pointer;
+  }
+  .sched-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; }
+  .sched-card.disabled { opacity: .6; }
+  .sched-card .sched-name { font-weight: 600; font-size: 14px; }
+  .sched-card .sched-meta { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.6; }
+  .sched-card .sched-meta b { color: var(--text); font-weight: 600; }
+  .form input[type=time], .form input[type=date], .form input[type=number],
+  .form input[type=password], .form input[type=url], .form input[type=text] {
+    background: var(--bg); border:1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+  .form input[type=number] { width: 76px; }
+  .form input[type=time], .form input[type=date] { color-scheme: dark; }
+  .daypicks { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .daypicks label { font-size: 13px; cursor: pointer; }
+  .err { color: #ff5f6d; font-size: 12px; font-weight: 600; }
+  .ok { color: #2ecc71; font-size: 12px; font-weight: 600; }
+  .kv { font-size: 13px; line-height: 1.7; }
+  .kv b { font-weight: 600; }
+  .override-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .override-row input[type=date] { background: var(--bg); border:1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 7px 8px; font-size: 13px; color-scheme: dark; }
+  .override-row select { background: var(--bg); border:1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 7px 8px; font-size: 13px; }
+  textarea.sched-ta {
+    background: var(--bg); border:1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 8px 10px; font-size: 13px; width: 100%;
+    min-height: 56px; font-family: inherit; resize: vertical;
+  }
+
 </style>
 </head>
 <body>
@@ -459,6 +527,132 @@
       <button class="btn" onclick="cancelShowEdit()" id="show-cancel" style="display:none">Cancel edit</button>
     </div>
     <div class="note">Each item plays one sequence, optionally with a song (Music Assistant URI / name / player). Items play in order; a looping show starts again at the top.</div>
+  </div>
+
+  <div id="showcontrol">
+  <h2>🎛️ Show Control <span class="count" id="showstate-count">—</span></h2>
+
+  <div id="showcontrol-bar">
+    <span class="sc-label">Show state</span>
+    <span class="state-badge off" id="showstate-badge">off</span>
+    <button class="btn state-btn" id="showstate-btn-off" onclick="setShowState('off')">Off</button>
+    <button class="btn state-btn" id="showstate-btn-attract" onclick="setShowState('attract')">Attract</button>
+    <button class="btn state-btn" id="showstate-btn-show" onclick="setShowState('show')">Show</button>
+    <button id="estop-btn" onclick="emergencyStopTap()">■ Emergency stop</button>
+  </div>
+  <div class="note" id="showstate-note" style="margin-top:10px">Show state unknown — checking…</div>
+  <div id="estop-status" class="note" style="display:none;margin-top:10px"></div>
+  <div class="toolbar" id="rearm-row" style="display:none">
+    <button id="rearm-btn" onclick="rearmSchedule()">↻ Re-arm schedule</button>
+    <span class="note" style="margin-top:0">Re-arming re-enables the schedule so the next run can start. The show state stays off until you set it above.</span>
+  </div>
+
+  <h2>🗓️ Schedule <span class="count" id="sched-count">0</span></h2>
+  <div id="sched-unavailable" class="empty" style="display:none">Schedule API unavailable — the scheduler endpoints are not responding yet. The rest of the app still works; try again once the bridge has the Sprint 3 API.</div>
+  <div class="syncbox" id="sched-next-box">
+    <div class="kv" id="sched-next">Next run: checking…</div>
+    <div class="toolbar">
+      <button class="btn" onclick="schedEnableAll()">Enable all</button>
+      <button class="btn" onclick="schedDisableAll()">Disable all</button>
+      <button class="btn" onclick="loadNextRun()">↻ Refresh next run</button>
+    </div>
+  </div>
+  <div style="height:14px"></div>
+  <div class="grid" id="schedules"></div>
+  <div class="form" id="sched-form">
+    <h3 id="sched-form-title">Add a schedule entry</h3>
+    <input type="text" id="sched-name" placeholder="Entry name (e.g. December evenings)">
+    <div class="row"><label>Show</label>
+      <select id="sched-show"></select></div>
+    <div class="row"><label>Enabled</label>
+      <label style="font-size:13px"><input type="checkbox" id="sched-enabled" checked> Run on schedule</label></div>
+    <div class="row"><label>Start</label>
+      <select id="sched-start-type" onchange="schedTypeChanged('start')">
+        <option value="time" selected>Fixed time</option>
+        <option value="sunset">Sunset</option>
+      </select>
+      <input type="time" id="sched-start-time" value="17:30">
+      <span id="sched-start-offset-row" style="display:none">offset
+        <input type="number" id="sched-start-offset" min="-180" max="180" step="5" value="30" title="Minutes after sunset (negative = before)"> min</span></div>
+    <div class="row"><label>Stop</label>
+      <select id="sched-stop-type" onchange="schedTypeChanged('stop')">
+        <option value="time" selected>Fixed time</option>
+        <option value="sunset">Sunset</option>
+      </select>
+      <input type="time" id="sched-stop-time" value="22:00">
+      <span id="sched-stop-offset-row" style="display:none">offset
+        <input type="number" id="sched-stop-offset" min="-180" max="180" step="5" value="60" title="Minutes after sunset (negative = before)"> min</span></div>
+    <div class="row"><label>Days</label>
+      <span class="daypicks" id="sched-days">
+        <label><input type="checkbox" value="0"> Sun</label>
+        <label><input type="checkbox" value="1"> Mon</label>
+        <label><input type="checkbox" value="2"> Tue</label>
+        <label><input type="checkbox" value="3"> Wed</label>
+        <label><input type="checkbox" value="4"> Thu</label>
+        <label><input type="checkbox" value="5"> Fri</label>
+        <label><input type="checkbox" value="6"> Sat</label>
+      </span>
+      <button class="btn" style="padding:4px 10px;font-size:12px" onclick="schedDaysAll()">Every day</button></div>
+    <div class="row"><label>Date range</label>
+      <input type="date" id="sched-date-from" title="First date (optional)">
+      <span style="font-size:13px;color:var(--muted)">to</span>
+      <input type="date" id="sched-date-to" title="Last date (optional)"></div>
+    <div class="row"><label>Blackout dates</label></div>
+    <textarea class="sched-ta" id="sched-blackouts" placeholder="One date per line, YYYY-MM-DD — the show will not run on these dates"></textarea>
+    <div class="row" style="margin-top:10px"><label>Overrides</label>
+      <button class="btn" style="padding:4px 10px;font-size:12px" onclick="addSchedOverride()">＋ Add override</button></div>
+    <div id="sched-overrides"></div>
+    <div class="note">Overrides apply to a single date: <b>skip</b> cancels that day's run,
+      <b>start</b> forces a run that day, <b>stop</b> forces a stop that day.
+      Sunset times come from the bridge's sun-times source.</div>
+    <div class="toolbar">
+      <button class="btn" onclick="saveSchedule()">Save entry</button>
+      <button class="btn" onclick="cancelSchedEdit()" id="sched-cancel" style="display:none">Cancel edit</button>
+    </div>
+  </div>
+
+  <h2>🤖 Auto-choreography <span class="count" id="autodj-count">off</span></h2>
+  <div id="autodj-unavailable" class="empty" style="display:none">Auto-choreography API unavailable — the auto-DJ endpoints are not responding yet.</div>
+  <div class="syncbox" id="autodj-box">
+    <div class="kv" id="autodj-status">Auto-DJ is off. Start it while a track is playing and the engine picks patterns from the track's energy curve — verse → pulse, chorus → chase, drop → buildup + flashes.</div>
+    <div class="kv" id="autodj-track" style="color:var(--muted)"></div>
+    <div class="kv" id="autodj-segments" style="color:var(--muted)"></div>
+    <div class="row"><label>Target</label>
+      <select id="autodj-target"></select></div>
+    <div class="row"><label>Palette</label>
+      <select id="autodj-palette">
+        <option value="auto" selected>Auto — album art, else rotate</option>
+        <option value="Miami">Miami</option>
+        <option value="Nebula">Nebula</option>
+        <option value="Sunset">Sunset</option>
+        <option value="Ocean">Ocean</option>
+        <option value="Party">Party</option>
+      </select></div>
+    <div class="row"><label>Strobe</label>
+      <label style="font-size:13px"><input type="checkbox" id="autodj-strobe"> Allow strobe in auto-DJ (opt-in; capped at 4 Hz, 8 Hz hard)</label></div>
+    <div class="toolbar">
+      <button class="btn" id="autodj-start-btn" onclick="startAutoDJ()">▶ Start auto-DJ</button>
+      <button class="btn" onclick="stopAutoDJ()">■ Stop auto-DJ</button>
+    </div>
+  </div>
+
+  <h2>📻 Plexamp <span class="count" id="plexamp-count">—</span></h2>
+  <div id="plexamp-unavailable" class="empty" style="display:none">Plexamp API unavailable — the Plexamp endpoints are not responding yet.</div>
+  <div class="syncbox" id="plexamp-box">
+    <div class="kv" id="plexamp-status">Checking Plexamp…</div>
+    <div class="row"><label>Server URL</label>
+      <input type="url" id="plexamp-server" placeholder="http://plex-host:32400" style="flex:1"></div>
+    <div class="row"><label>Token</label>
+      <input type="password" id="plexamp-token" placeholder="Plex token (never shown back)" style="flex:1" autocomplete="off"></div>
+    <div class="row"><label>Player</label>
+      <input type="text" id="plexamp-player" placeholder="Player name (e.g. Living Room Plexamp)" style="flex:1"></div>
+    <div class="row"><label>Enabled</label>
+      <label style="font-size:13px"><input type="checkbox" id="plexamp-enabled"> Follow Plexamp playback directly</label></div>
+    <div class="toolbar">
+      <button class="btn" onclick="savePlexampConfig()">Save Plexamp settings</button>
+    </div>
+    <div class="note">Plexamp is followed directly via Plex sessions, even outside Music Assistant — start Plexamp and the lights follow. The token is stored on the bridge and is never displayed back in this UI.</div>
+  </div>
   </div>
 
 </main>
@@ -1938,6 +2132,466 @@ async function pollShowStatus(id){
   renderShows();
 }
 
+/* ---------------- show control: schedule + show state + auto-DJ + Plexamp + e-stop (Sprint 3) ---------------- */
+let scheduleEntries = [];
+let schedAvailable = true;
+let editingSchedId = null;
+let schedFormOverrides = [];
+let showState = null;
+let showStateAvailable = true;
+let autodjAvailable = true;
+let autodjActive = false;
+let plexampAvailable = true;
+let estopArmed = false;
+let estopArmTimer = null;
+
+const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function schedShowName(id){
+  const sh = shows.find(x => x.id === id);
+  return sh ? sh.name : (id || "—");
+}
+function fmtSchedTime(t){
+  if(!t) return "—";
+  if(t.type === "sunset"){
+    const off = t.offset_min || 0;
+    return "sunset" + (off > 0 ? " +" + off + "m" : off < 0 ? " " + off + "m" : "");
+  }
+  return t.time || "—";
+}
+function fmtSchedDays(days){
+  if(days === "all") return "Every day";
+  if(!Array.isArray(days) || !days.length) return "No days";
+  return days.slice().sort((a, b) => a - b).map(d => DAY_SHORT[d] || d).join(", ");
+}
+
+async function loadScheduleUI(){
+  try {
+    scheduleEntries = await api("/api/schedule");
+    if(!Array.isArray(scheduleEntries)) scheduleEntries = [];
+    schedAvailable = true;
+  } catch(e){
+    scheduleEntries = []; schedAvailable = false;
+  }
+  $("sched-unavailable").style.display = schedAvailable ? "none" : "";
+  $("sched-next-box").style.display = schedAvailable ? "" : "none";
+  $("sched-form").style.display = schedAvailable ? "" : "none";
+  fillSchedShowSelect();
+  renderSchedules();
+  loadNextRun();
+}
+function fillSchedShowSelect(){
+  const sel = $("sched-show");
+  const cur = sel.value;
+  sel.innerHTML = shows.length
+    ? shows.map(sh => `<option value="${esc(sh.id)}">${esc(sh.name)}</option>`).join("")
+    : `<option value="">No shows yet — build one first</option>`;
+  if(cur) sel.value = cur;
+}
+function renderSchedules(){
+  $("sched-count").textContent = scheduleEntries.length;
+  const el = $("schedules");
+  if(!schedAvailable){ el.innerHTML = ""; return; }
+  if(!scheduleEntries.length){
+    el.innerHTML = `<div class="empty">No schedule entries yet. Add one below — pick a show, a start and stop (fixed time or sunset-relative), and the days it runs.</div>`;
+    return;
+  }
+  el.innerHTML = scheduleEntries.map(en => {
+    const range = (en.date_from || en.date_to)
+      ? `${en.date_from || "…"} → ${en.date_to || "…"}` : "No date range";
+    const blackouts = (en.blackout_dates || []).length
+      ? `${en.blackout_dates.length} blackout date${en.blackout_dates.length === 1 ? "" : "s"}` : "No blackouts";
+    const overrides = (en.overrides || []).length
+      ? `${en.overrides.length} override${en.overrides.length === 1 ? "" : "s"}` : "No overrides";
+    return `<div class="sched-card${en.enabled === false ? " disabled" : ""}" id="sched-card-${esc(en.id)}">
+      <div class="sched-name">${esc(en.name || en.id)}${en.enabled === false ? ` <span class="pill">disabled</span>` : ""}</div>
+      <div class="sched-meta">Show: <b>${esc(schedShowName(en.show_id))}</b><br>
+        Start: <b>${esc(fmtSchedTime(en.start))}</b> · Stop: <b>${esc(fmtSchedTime(en.stop))}</b><br>
+        ${esc(fmtSchedDays(en.days))} · ${esc(range)}<br>
+        ${esc(blackouts)} · ${esc(overrides)}</div>
+      <div class="gfoot">
+        <label style="font-size:12px;display:flex;align-items:center;gap:6px"><input type="checkbox"
+          ${en.enabled !== false ? "checked" : ""} onchange="toggleSchedEnabled('${esc(en.id)}', this.checked)"> Enabled</label>
+        <button class="btn" onclick="editSchedule('${esc(en.id)}')">Edit</button>
+        <button class="btn danger" onclick="deleteSchedule('${esc(en.id)}')">Delete</button>
+      </div></div>`;
+  }).join("");
+}
+function schedTypeChanged(which){
+  const type = $(`sched-${which}-type`).value;
+  $(`sched-${which}-offset-row`).style.display = type === "sunset" ? "" : "none";
+  $(`sched-${which}-time`).style.display = type === "sunset" ? "none" : "";
+}
+function schedDaysAll(){
+  document.querySelectorAll("#sched-days input").forEach(c => c.checked = true);
+}
+function schedDaysValue(){
+  const picked = [...document.querySelectorAll("#sched-days input:checked")].map(c => +c.value);
+  return picked.length === 7 ? "all" : picked;
+}
+function addSchedOverride(){
+  schedFormOverrides.push({date: "", action: "skip"});
+  renderSchedOverrides();
+}
+function removeSchedOverride(i){
+  schedFormOverrides.splice(i, 1);
+  renderSchedOverrides();
+}
+function updateSchedOverride(i, field, value){
+  if(!schedFormOverrides[i]) return;
+  schedFormOverrides[i][field] = value;
+}
+function renderSchedOverrides(){
+  $("sched-overrides").innerHTML = schedFormOverrides.length
+    ? schedFormOverrides.map((ov, i) => `<div class="override-row">
+        <input type="date" value="${esc(ov.date || "")}" onchange="updateSchedOverride(${i},'date',this.value)">
+        <select onchange="updateSchedOverride(${i},'action',this.value)">
+          <option value="skip"${ov.action === "skip" ? " selected" : ""}>Skip that day</option>
+          <option value="start"${ov.action === "start" ? " selected" : ""}>Force start</option>
+          <option value="stop"${ov.action === "stop" ? " selected" : ""}>Force stop</option>
+        </select>
+        <button class="btn danger" style="padding:4px 10px;font-size:12px" onclick="removeSchedOverride(${i})">Remove</button>
+      </div>`).join("")
+    : `<div class="note" style="margin-top:0">No overrides.</div>`;
+}
+function schedFormBody(){
+  const startType = $("sched-start-type").value;
+  const stopType = $("sched-stop-type").value;
+  const start = {type: startType};
+  const stop = {type: stopType};
+  if(startType === "time") start.time = $("sched-start-time").value || "17:30";
+  else start.offset_min = parseInt($("sched-start-offset").value, 10) || 0;
+  if(stopType === "time") stop.time = $("sched-stop-time").value || "22:00";
+  else stop.offset_min = parseInt($("sched-stop-offset").value, 10) || 0;
+  return {
+    name: $("sched-name").value.trim(),
+    enabled: $("sched-enabled").checked,
+    show_id: $("sched-show").value || null,
+    start, stop,
+    days: schedDaysValue(),
+    date_from: $("sched-date-from").value || null,
+    date_to: $("sched-date-to").value || null,
+    overrides: schedFormOverrides
+      .filter(ov => ov.date)
+      .map(ov => ({date: ov.date, action: ov.action || "skip"})),
+    blackout_dates: $("sched-blackouts").value.split("\n").map(s => s.trim()).filter(Boolean)
+  };
+}
+async function saveSchedule(){
+  const body = schedFormBody();
+  if(!body.name){ alert("Give the entry a name first."); return; }
+  if(!body.show_id){ alert("Pick a show first."); return; }
+  if(Array.isArray(body.days) && !body.days.length){ alert("Pick at least one day."); return; }
+  try {
+    if(editingSchedId) await api(`/api/schedule/${encodeURIComponent(editingSchedId)}`, {method: "PUT", body: JSON.stringify(body)});
+    else await api("/api/schedule", {method: "POST", body: JSON.stringify(body)});
+  } catch(e){ alert("Save failed: " + seqErrMsg(e)); return; }
+  cancelSchedEdit();
+  loadScheduleUI();
+}
+function editSchedule(id){
+  const en = scheduleEntries.find(x => x.id === id);
+  if(!en) return;
+  editingSchedId = id;
+  fillSchedShowSelect();
+  $("sched-form-title").textContent = "Edit schedule entry: " + (en.name || id);
+  $("sched-name").value = en.name || "";
+  $("sched-enabled").checked = en.enabled !== false;
+  if(en.show_id) $("sched-show").value = en.show_id;
+  const st = en.start || {}, sp = en.stop || {};
+  $("sched-start-type").value = st.type || "time";
+  $("sched-start-time").value = st.time || "17:30";
+  $("sched-start-offset").value = st.offset_min ?? 30;
+  $("sched-stop-type").value = sp.type || "time";
+  $("sched-stop-time").value = sp.time || "22:00";
+  $("sched-stop-offset").value = sp.offset_min ?? 60;
+  schedTypeChanged("start"); schedTypeChanged("stop");
+  const days = en.days === "all" ? [0, 1, 2, 3, 4, 5, 6] : (en.days || []);
+  document.querySelectorAll("#sched-days input").forEach(c => c.checked = days.includes(+c.value));
+  $("sched-date-from").value = en.date_from || "";
+  $("sched-date-to").value = en.date_to || "";
+  $("sched-blackouts").value = (en.blackout_dates || []).join("\n");
+  schedFormOverrides = JSON.parse(JSON.stringify(en.overrides || []));
+  renderSchedOverrides();
+  $("sched-cancel").style.display = "";
+  $("sched-form").scrollIntoView({behavior: "smooth", block: "center"});
+}
+function cancelSchedEdit(){
+  editingSchedId = null;
+  $("sched-form-title").textContent = "Add a schedule entry";
+  $("sched-name").value = "";
+  $("sched-enabled").checked = true;
+  $("sched-start-type").value = "time";
+  $("sched-start-time").value = "17:30";
+  $("sched-stop-type").value = "time";
+  $("sched-stop-time").value = "22:00";
+  schedTypeChanged("start"); schedTypeChanged("stop");
+  document.querySelectorAll("#sched-days input").forEach(c => c.checked = false);
+  $("sched-date-from").value = "";
+  $("sched-date-to").value = "";
+  $("sched-blackouts").value = "";
+  schedFormOverrides = [];
+  renderSchedOverrides();
+  $("sched-cancel").style.display = "none";
+}
+async function deleteSchedule(id){
+  const en = scheduleEntries.find(x => x.id === id);
+  if(!en || !confirm(`Delete schedule entry "${en.name || id}"?`)) return;
+  try { await api(`/api/schedule/${encodeURIComponent(id)}`, {method: "DELETE"}); }
+  catch(e){ alert("Delete failed: " + seqErrMsg(e)); return; }
+  if(editingSchedId === id) cancelSchedEdit();
+  loadScheduleUI();
+}
+async function toggleSchedEnabled(id, on){
+  const en = scheduleEntries.find(x => x.id === id);
+  if(!en) return;
+  const body = JSON.parse(JSON.stringify(en));
+  body.enabled = on;
+  try {
+    await api(`/api/schedule/${encodeURIComponent(id)}`, {method: "PUT", body: JSON.stringify(body)});
+  } catch(e){ alert("Could not change enabled state: " + seqErrMsg(e)); loadScheduleUI(); return; }
+  loadScheduleUI();
+}
+async function schedEnableAll(){
+  try { await api("/api/schedule/enable", {method: "POST"}); }
+  catch(e){ alert("Enable all failed: " + seqErrMsg(e)); return; }
+  loadScheduleUI();
+}
+async function schedDisableAll(){
+  if(!confirm("Disable the whole schedule? No show will start automatically until you re-enable it.")) return;
+  try { await api("/api/schedule/disable", {method: "POST"}); }
+  catch(e){ alert("Disable all failed: " + seqErrMsg(e)); return; }
+  loadScheduleUI();
+}
+async function loadNextRun(){
+  if(!schedAvailable) return;
+  let nx;
+  try { nx = await api("/api/schedule/next"); }
+  catch(e){ $("sched-next").textContent = "Next run: unavailable (scheduler not responding yet)."; return; }
+  if(!nx || !nx.next_start){
+    $("sched-next").innerHTML = "Next run: <b>none scheduled</b> — no enabled entry has an upcoming run.";
+    return;
+  }
+  $("sched-next").innerHTML = `Next run: <b>${esc(nx.entry_name || nx.entry_id || "")}</b> — starts <b>${esc(nx.next_start)}</b>` +
+    (nx.next_stop ? ` · stops <b>${esc(nx.next_stop)}</b>` : "");
+}
+
+/* ---- show state ---- */
+async function loadShowState(){
+  let st;
+  try {
+    st = await api("/api/show-state");
+    showStateAvailable = true;
+  } catch(e){
+    showState = null; showStateAvailable = false;
+    renderShowState();
+    return;
+  }
+  showState = (st && st.state) || null;
+  renderShowState();
+}
+function renderShowState(){
+  const badge = $("showstate-badge");
+  const note = $("showstate-note");
+  if(!showStateAvailable){
+    badge.textContent = "unavailable";
+    badge.className = "state-badge unavail";
+    $("showstate-count").textContent = "—";
+    note.textContent = "Show-state API unavailable — the show-state endpoint is not responding yet.";
+    return;
+  }
+  const s = showState || "off";
+  badge.textContent = s;
+  badge.className = "state-badge " + s;
+  $("showstate-count").textContent = s;
+  for(const v of ["off", "attract", "show"])
+    $("showstate-btn-" + v).classList.toggle("sel", s === v);
+  note.textContent = s === "off"
+    ? "Show is off. Attract runs a gentle idle loop; Show runs the scheduled show."
+    : s === "attract"
+    ? "Attract mode: gentle idle loop. The scheduled show takes over at its start time."
+    : "Show mode: the full show is running.";
+  note.className = "note";
+  note.style.marginTop = "10px";
+}
+async function setShowState(state){
+  if(!showStateAvailable){ alert("Show-state API is not available yet."); return; }
+  try {
+    const r = await api("/api/show-state", {method: "POST", body: JSON.stringify({state})});
+    showState = (r && r.state) || state;
+    renderShowState();
+  } catch(e){
+    // Illegal transition: show the server's message, do not crash.
+    const note = $("showstate-note");
+    note.textContent = "Could not change state: " + seqErrMsg(e);
+    note.className = "err";
+    note.style.marginTop = "10px";
+  }
+}
+
+/* ---- auto-choreography (auto-DJ) ---- */
+function fillAutodjTargets(){
+  const sel = $("autodj-target");
+  const cur = sel.value;
+  sel.innerHTML = `<option value="all">All lights</option>`
+    + rooms.map(g => `<option value="room:${g.id}">Room · ${esc(g.name)}</option>`).join("")
+    + zones.map(g => `<option value="zone:${g.id}">Zone · ${esc(g.name)}</option>`).join("");
+  if(cur) sel.value = cur;
+}
+function autodjTrackText(track){
+  if(!track) return "";
+  if(typeof track === "string") return track;
+  const name = track.name || track.title || "";
+  const artists = (track.artists || []).join(", ");
+  return [name, artists].filter(Boolean).join(" — ") || JSON.stringify(track);
+}
+async function startAutoDJ(){
+  const body = {target: $("autodj-target").value || "all",
+    palette: $("autodj-palette").value || "auto",
+    strobe_allowed: $("autodj-strobe").checked};
+  try {
+    await api("/api/music-sync/auto", {method: "POST", body: JSON.stringify(body)});
+    autodjActive = true;
+  } catch(e){ alert("Auto-DJ failed: " + seqErrMsg(e)); return; }
+  pollAutoDJ();
+}
+async function stopAutoDJ(){
+  // No dedicated auto-DJ stop in the Sprint 3 contract: stop the music
+  // sync engine, which is what auto-DJ drives.
+  try { await api("/api/music-sync/stop", {method: "POST"}); } catch(e){}
+  autodjActive = false;
+  pollAutoDJ();
+}
+async function pollAutoDJ(){
+  let st;
+  try {
+    st = await api("/api/music-sync/auto/status");
+    autodjAvailable = true;
+  } catch(e){
+    if(autodjAvailable){
+      autodjAvailable = false;
+      $("autodj-unavailable").style.display = "";
+      $("autodj-box").style.display = "none";
+    }
+    return;
+  }
+  $("autodj-unavailable").style.display = "none";
+  $("autodj-box").style.display = "";
+  autodjActive = !!st.active;
+  $("autodj-count").textContent = autodjActive ? "on" : "off";
+  $("autodj-start-btn").textContent = autodjActive ? "▶ Auto-DJ running…" : "▶ Start auto-DJ";
+  $("autodj-status").textContent = autodjActive
+    ? "Auto-DJ is active — patterns follow the track's energy curve."
+    : "Auto-DJ is off. Start it while a track is playing and the engine picks patterns from the track's energy curve — verse → pulse, chorus → chase, drop → buildup + flashes.";
+  $("autodj-track").textContent = st.track ? "♪ " + autodjTrackText(st.track) : "";
+  $("autodj-segments").textContent =
+    (st.current_segment ? "Now: " + st.current_segment : "") +
+    (st.next_segment ? " · Next: " + st.next_segment : "");
+}
+
+/* ---- Plexamp ---- */
+async function loadPlexampStatus(){
+  let st;
+  try {
+    st = await api("/api/plexamp/status");
+    plexampAvailable = true;
+  } catch(e){
+    if(plexampAvailable){
+      plexampAvailable = false;
+      $("plexamp-unavailable").style.display = "";
+      $("plexamp-box").style.display = "none";
+      $("plexamp-count").textContent = "—";
+    }
+    return;
+  }
+  $("plexamp-unavailable").style.display = "none";
+  $("plexamp-box").style.display = "";
+  const bits = [];
+  bits.push("Configured: " + (st.configured ? "yes" : "no"));
+  bits.push("Enabled: " + (st.enabled ? "yes" : "no"));
+  bits.push("Connected: " + (st.connected ? "yes" : "no"));
+  if(st.server) bits.push("Server: " + st.server);
+  if(st.player) bits.push("Player: " + st.player);
+  $("plexamp-status").textContent = bits.join(" · ") +
+    (st.track ? "\n♪ Now playing: " + autodjTrackText(st.track) : "") +
+    (st.last_seen ? " · Last seen: " + st.last_seen : "");
+  $("plexamp-count").textContent = st.connected ? "connected" : (st.configured ? "configured" : "off");
+  // Fill the form from the server (the token is never echoed back, so the
+  // password field is left blank — saving with it blank keeps the stored token).
+  if(st.server) $("plexamp-server").value = st.server;
+  if(st.player) $("plexamp-player").value = st.player;
+  $("plexamp-enabled").checked = !!st.enabled;
+}
+async function savePlexampConfig(){
+  const server = $("plexamp-server").value.trim();
+  const token = $("plexamp-token").value;
+  const body = {server_url: server,
+    player_name: $("plexamp-player").value.trim(),
+    enabled: $("plexamp-enabled").checked};
+  if(token) body.token = token; // only sent when typed; blank keeps the stored token
+  if(!server){ alert("Enter the Plex server URL first."); return; }
+  try {
+    await api("/api/plexamp/config", {method: "POST", body: JSON.stringify(body)});
+  } catch(e){ alert("Save failed: " + seqErrMsg(e)); return; }
+  $("plexamp-token").value = "";
+  loadPlexampStatus();
+}
+
+/* ---- emergency stop ---- */
+function estopDisarm(){
+  estopArmed = false;
+  if(estopArmTimer){ clearTimeout(estopArmTimer); estopArmTimer = null; }
+  const b = $("estop-btn");
+  b.classList.remove("armed");
+  b.textContent = "■ Emergency stop";
+  b.disabled = false;
+}
+function emergencyStopTap(){
+  if(!estopArmed){
+    // First tap arms; second tap (within 5 s) confirms.
+    estopArmed = true;
+    const b = $("estop-btn");
+    b.classList.add("armed");
+    b.textContent = "Tap again to confirm stop";
+    estopArmTimer = setTimeout(estopDisarm, 5000);
+    return;
+  }
+  estopDisarm();
+  emergencyStop();
+}
+async function emergencyStop(){
+  const b = $("estop-btn");
+  b.disabled = true;
+  b.textContent = "Stopping…";
+  let r;
+  try {
+    r = await api("/api/emergency-stop", {method: "POST"});
+  } catch(e){
+    alert("Emergency stop failed: " + seqErrMsg(e));
+    estopDisarm();
+    return;
+  }
+  const errs = (r.errors || []).filter(Boolean);
+  const el = $("estop-status");
+  el.style.display = "";
+  el.innerHTML = `<span class="err">■ STOPPED</span> — static scene sent: <b>${r.static_sent ? "yes" : "no"}</b> · ` +
+    `schedule disarmed: <b>${r.disarmed ? "yes" : "no"}</b>` +
+    (errs.length ? `<br><span class="err">Errors: ${esc(errs.join("; "))}</span>` : "");
+  $("rearm-row").style.display = "";
+  b.disabled = false;
+  b.textContent = "■ Emergency stop";
+  loadShowState();
+  loadScheduleUI();
+}
+async function rearmSchedule(){
+  try { await api("/api/schedule/enable", {method: "POST"}); }
+  catch(e){ alert("Re-arm failed: " + seqErrMsg(e)); return; }
+  $("rearm-row").style.display = "none";
+  $("estop-status").style.display = "none";
+  $("estop-status").textContent = "";
+  loadScheduleUI();
+}
+
 /* ---------------- boot ---------------- */
 (async function(){
   if(new URLSearchParams(location.search).get("spotify")==="linked"){
@@ -1951,6 +2605,11 @@ async function pollShowStatus(id){
   await loadSequencesUI();
   await loadShowsUI();
   await loadSpotifyStatus();
+  await loadScheduleUI();
+  await loadShowState();
+  fillAutodjTargets();
+  await pollAutoDJ();
+  await loadPlexampStatus();
   pollMusic();
   try{
     const st = await api("/api/status");
@@ -1963,6 +2622,10 @@ async function pollShowStatus(id){
   setInterval(loadDevices, 30000);
   setInterval(pollSync, 5000);
   setInterval(pollMusic, 5000);
+  setInterval(loadNextRun, 60000);
+  setInterval(pollAutoDJ, 5000);
+  setInterval(loadPlexampStatus, 15000);
+  setInterval(loadShowState, 15000);
 })();
 </script>
 <script>

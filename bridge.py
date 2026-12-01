@@ -15,7 +15,9 @@ LAN control must be enabled per-device in the Govee Home app
 (Device Settings -> LAN Control).
 """
 
+import atexit
 import base64
+import datetime
 import json
 import os
 import socket
@@ -37,6 +39,8 @@ from flask import Flask, request, jsonify, redirect, send_from_directory
 from ma_client import MusicAssistantClient
 from audio.beatclock import BeatClock
 from music_sync import MusicSyncEngine, PATTERNS
+from audio.live_tap import LiveAudioTap, load_tap_config
+from auto_choreo import AutoChoreographer, build_plan, plan_for_track
 from presets import PresetsStore
 
 # Sprint 2 (Choreography): sequences, shows, transitions and the
@@ -46,7 +50,15 @@ from sequences import SequencesStore
 from sequence_engine import SequenceEngine
 from transitions import Crossfade
 from shows import ShowsStore, ShowRunner
+from plexamp import PlexampClient
+from emergency import emergency_stop_all
 from patterns import PATTERN_DEFS, NEW_PATTERNS as NEW_SCENE_PATTERNS
+
+# Sprint 3 (automation & scheduling): the show scheduler and the
+# attract / show / off state machine. Core modules, same rule as
+# Sprint 2 — a missing one must fail loudly at startup.
+from scheduler import ScheduleStore, Scheduler, get_tzinfo
+from show_state import ShowStateMachine
 
 # Paths are plain source-tree paths: the app runs from source inside
 # its Docker container (see Dockerfile), and from source when run
@@ -623,6 +635,7 @@ def api_effect(dev_id):
     if effect in EFFECTS:
         engine.stop()                 # scenes and effects never share the lights
         music_sync.stop()
+        auto_choreographer.stop()
         sequence_engine.stop()
         show_runner.stop()
         udp_send(dev["ip"], cmd_turn(1), timeout=0.8)
@@ -636,6 +649,7 @@ def api_effect(dev_id):
 def api_power(dev_id):
     engine.stop()
     music_sync.stop()
+    auto_choreographer.stop()
     sequence_engine.stop()
     show_runner.stop()
     effects.stop(dev_id)
@@ -666,6 +680,7 @@ def api_brightness(dev_id):
 def api_color(dev_id):
     engine.stop()
     music_sync.stop()
+    auto_choreographer.stop()
     sequence_engine.stop()
     show_runner.stop()
     effects.stop(dev_id)
@@ -683,6 +698,7 @@ def api_color(dev_id):
 def api_color_temp(dev_id):
     engine.stop()
     music_sync.stop()
+    auto_choreographer.stop()
     sequence_engine.stop()
     show_runner.stop()
     effects.stop(dev_id)
@@ -722,6 +738,7 @@ def api_scene_start():
         dev_ids = body.get("devices") or list(devices.keys())
     effects.stop_all()                # scenes take over from any running effects
     music_sync.stop()
+    auto_choreographer.stop()
     sequence_engine.stop()
     show_runner.stop()
     # turn everything on first so the scene is visible
@@ -737,12 +754,45 @@ def api_scene_start():
 @app.route("/api/scenes/stop", methods=["POST"])
 def api_scene_stop():
     engine.stop()
+    _note_show_stopped()
     return jsonify({"ok": True})
+
+
+def _emergency_static_frame(rgb):
+    """Send one static colour to every known light (turn on first).
+    Direct UDP — no engine threads involved."""
+    with devices_lock:
+        targets = list(devices.values())
+    for d in targets:
+        try:
+            udp_send(d["ip"], cmd_turn(1), timeout=0.5)
+            udp_send(d["ip"], cmd_color(*rgb), timeout=0.5)
+        except Exception:
+            pass
+
+
+@app.route("/api/emergency-stop", methods=["POST"])
+def api_emergency_stop():
+    """One big stop: halt every engine, land a calm static frame,
+    disarm the scheduler (Sprint 3). Never 500s: failures are
+    reported in the summary, not as an error."""
+    ctx = {
+        "stop_scene": engine.stop,
+        "stop_effects": effects.stop_all,
+        "stop_music_sync": lambda: (music_sync.stop(), sync_stop(),
+                                    auto_choreographer.stop()),
+        "stop_sequence": sequence_engine.stop,
+        "stop_show": show_runner.stop,
+        "send_static_frame": _emergency_static_frame,
+        "set_scheduler_disarmed": scheduler.disable,
+    }
+    return jsonify(emergency_stop_all(ctx))
 
 
 @app.route("/api/status", methods=["GET"])
 def api_status():
     _sync_show_runner()
+    _sync_scheduler()
     with devices_lock:
         count = len(devices)
     return jsonify({"devices": count, "scene": engine.status(),
@@ -753,7 +803,9 @@ def api_status():
                     "ma": ma_client.status(),
                     "presets": len(presets_store.list()),
                     "sequences": sequence_engine.status(),
-                    "shows": show_runner.status()})
+                    "shows": show_runner.status(),
+                    "schedule": scheduler.status(),
+                    "show_state": show_state.status()})
 
 
 # ----------------------------------------------------------------------------
@@ -830,6 +882,27 @@ music_sync = MusicSyncEngine(send_color, beat_clock,
                             track_provider=_ma_now_playing)
 
 
+# Live audio tap (Sprint 3, design §5 Option B): optional, off by
+# default. Config in data/live_tap.json; no config -> the tap
+# stays off and Option A/C behaviour is unchanged.
+_live_tap = None
+try:
+    _tap_cfg = load_tap_config(DATA_DIR)
+except ValueError as e:
+    print("live tap config ignored: %s" % e)
+    _tap_cfg = None
+if _tap_cfg is not None:
+    try:
+        _live_tap = LiveAudioTap(_tap_cfg)
+        _live_tap.start()
+        beat_clock.set_live_tap(_live_tap)
+    except Exception as e:
+        print("live tap failed to start: %s" % e)
+        _live_tap = None
+
+auto_choreographer = AutoChoreographer()
+
+
 # ----------------------------------------------------------------------------
 # Sequences & shows (Sprint 2 — Choreography)
 # ----------------------------------------------------------------------------
@@ -879,6 +952,224 @@ sequence_engine = SequenceEngine(send_color, beat_clock,
 shows_store = ShowsStore(os.path.join(DATA_DIR, "shows.json"))
 show_runner = ShowRunner(sequence_engine, sequences_store, shows_store,
                          ma_client, beat_clock)
+
+
+# Plexamp direct following (Sprint 3, design §6 layer 2): follows
+# Plex sessions outside Music Assistant. OFF by default — enabled
+# via data/plexamp.json or PLEX_URL/PLEX_TOKEN. Callbacks run in
+# the client's poll thread and only touch the beat clock / music
+# sync, never the lights directly.
+def _plexamp_on_track(track):
+    """Plexamp started playing: anchor the beat clock and start a
+    default pulse show on all lights (unless one is already
+    running)."""
+    beat_clock.set_track(track)
+    if not music_sync.status().get("running"):
+        with devices_lock:
+            members = list(devices.values())
+        for d in members:
+            udp_send(d["ip"], cmd_turn(1), timeout=0.5)
+        music_sync.start("pulse", {"source": "plexamp"},
+                         [d["id"] for d in members],
+                         [(255, 190, 60), (255, 150, 30), (255, 220, 130)])
+
+
+def _plexamp_on_stop():
+    """Plexamp paused/stopped: stop music sync, leaving the last
+    frame on the lights (settle, not dark)."""
+    music_sync.stop()
+    auto_choreographer.stop()
+
+
+plexamp_client = PlexampClient(os.path.join(DATA_DIR, "plexamp.json"),
+                               on_track=_plexamp_on_track,
+                               on_stop=_plexamp_on_stop)
+plexamp_client.start()  # no-op unless enabled and configured
+
+
+# ----------------------------------------------------------------------------
+# Schedule & show state (Sprint 3 — "The show runs itself")
+#
+# The scheduler starts/stops shows on a calendar; the state machine
+# tracks what the house is doing (off / attract / show). Attract is
+# a gentle slow fade through a calm warm palette on the existing
+# scene engine — no new engine. "Off" settles the lights to a calm
+# static warm scene: never dark, never strobing.
+# ----------------------------------------------------------------------------
+
+schedule_store = ScheduleStore(os.path.join(DATA_DIR, "schedule.json"))
+
+ATTRACT_SCENE = {
+    "id": "attract",
+    "name": "Attract",
+    "palette": [(255, 190, 110), (255, 150, 70), (255, 210, 150)],
+    "pattern": "fade",
+    "speed": 0.25,
+}
+SETTLE_COLOR = (255, 175, 95)  # warm amber, calm static
+
+
+def _all_device_ids():
+    with devices_lock:
+        return list(devices.keys())
+
+
+def _turn_on(dev_ids):
+    for d in dev_ids:
+        with devices_lock:
+            dev = devices.get(d)
+        if dev:
+            udp_send(dev["ip"], cmd_turn(1), timeout=0.5)
+
+
+def _start_attract():
+    """Attract mode: gentle slow loop on the scene engine."""
+    dev_ids = _all_device_ids()
+    if not dev_ids:
+        return
+    _turn_on(dev_ids)
+    engine.start(ATTRACT_SCENE, dev_ids, speed=0.25)
+
+
+def _settle_lights():
+    """'off' state: everything stopped, lights on a calm static scene."""
+    engine.stop()
+    effects.stop_all()
+    music_sync.stop()
+    auto_choreographer.stop()
+    sync_stop()
+    sequence_engine.stop()
+    show_runner.stop()
+    dev_ids = _all_device_ids()
+    _turn_on(dev_ids)
+    for d in dev_ids:
+        try:
+            send_color(d, *SETTLE_COLOR)
+        except Exception:
+            pass
+
+
+def _clear_attract():
+    """A show is starting: stop the attract loop (scene engine)."""
+    engine.stop()
+
+
+show_state = ShowStateMachine(on_attract=_start_attract,
+                              on_settle=_settle_lights,
+                              on_clear=_clear_attract)
+
+
+def _scheduler_start_show(show_id):
+    """Scheduler callback: start a show the way the show route does.
+
+    Returns True when the show started, False when it could not
+    (unknown show, engine error) so the scheduler does not retry
+    it all window long.
+    """
+    show = shows_store.get(show_id)
+    if not show:
+        return False
+    engine.stop()
+    effects.stop_all()
+    music_sync.stop()
+    auto_choreographer.stop()
+    sync_stop()
+    sequence_engine.stop()
+    show_runner.stop()
+    _turn_on(_show_device_ids(show))
+    try:
+        _sync_show_runner()
+        show_runner.start(show_id)
+    except Exception:
+        return False
+    _note_show_started({"show": show_id})
+    return True
+
+
+def _scheduler_stop_show():
+    """Scheduler callback: stop the running show at its stop time."""
+    show_runner.stop()
+    sequence_engine.stop()
+    _note_show_stopped()
+
+
+def _scheduler_is_running():
+    try:
+        return bool(show_runner.status().get("running"))
+    except Exception:
+        return False
+
+
+scheduler = Scheduler(schedule_store, _scheduler_start_show,
+                      _scheduler_stop_show, _scheduler_is_running)
+
+
+def _sync_scheduler():
+    """Point the scheduler at the current schedule store.
+
+    Mirrors _sync_show_runner: the routes read the module global
+    at call time (so tests can rebind the store to a temporary
+    directory), and the scheduler must never be shadowed by its
+    construction-time store.
+    """
+    scheduler._store = schedule_store
+
+
+def _idle_show_state(now=None):
+    """State to settle into after a stop.
+
+    'attract' 06:00-23:00, 'off' late night. A schedule entry
+    currently in its window keeps the house gently lit (attract)
+    even late at night — the schedule says the show belongs here.
+    """
+    try:
+        tz = get_tzinfo(schedule_store.config.get("timezone"))
+        now = now or datetime.datetime.now(tz)
+        if scheduler.active_entry(now) is not None:
+            return "attract"
+        return "attract" if 6 <= now.hour < 23 else "off"
+    except Exception:
+        return "attract"
+
+
+def _note_show_started(detail=None):
+    """A sequence/show/music-sync started: state -> 'show'.
+
+    Never breaks the route it is called from: an illegal
+    transition is swallowed (the state machine's table decides
+    what is legal, the route's response shape never changes).
+    """
+    try:
+        show_state.set_state("show", detail=detail)
+    except ValueError:
+        pass
+
+
+def _note_show_stopped():
+    """A sequence/show/music-sync stopped: settle to attract/off.
+
+    Only when nothing is still driving the lights — a stop route
+    for one engine must not settle the house while another engine
+    is still playing. When the state already is the idle state
+    (a scene replaced the attract loop), refresh it so the loop
+    actually runs again instead of just keeping the label.
+    """
+    try:
+        if (sequence_engine.status().get("running")
+                or show_runner.status().get("running")
+                or music_sync.status().get("running")
+                or engine.status().get("active")):
+            return
+    except Exception:
+        pass
+    try:
+        target = _idle_show_state()
+        if show_state.state == target:
+            show_state.refresh()
+        else:
+            show_state.set_state(target)
+    except ValueError:
+        pass
 
 
 def _engine_last_frame(engine_obj):
@@ -988,6 +1279,7 @@ def _group_apply(g, body, action):
     members = _group_members(g["device_ids"])
     engine.stop()                 # manual group control stops any scene
     music_sync.stop()
+    auto_choreographer.stop()
     sequence_engine.stop()
     show_runner.stop()
     for d in members:
@@ -1149,6 +1441,7 @@ def api_room_scene(gid):
     dev_ids = [d["id"] for d in _group_members(g["device_ids"])]
     effects.stop_all()
     music_sync.stop()
+    auto_choreographer.stop()
     sequence_engine.stop()
     show_runner.stop()
     for d in _group_members(g["device_ids"]):
@@ -1201,6 +1494,7 @@ def api_zone_scene(gid):
     dev_ids = [d["id"] for d in _group_members(g["device_ids"])]
     effects.stop_all()
     music_sync.stop()
+    auto_choreographer.stop()
     sequence_engine.stop()
     show_runner.stop()
     for d in _group_members(g["device_ids"]):
@@ -1599,6 +1893,7 @@ def api_sync_start():
     engine.stop()
     effects.stop_all()
     music_sync.stop()
+    auto_choreographer.stop()
     sequence_engine.stop()
     show_runner.stop()
     sync.start(target_type, target_id, body.get("intensity", "moderate"),
@@ -1644,7 +1939,24 @@ def api_music_status():
         "now_playing": _ma_now_playing(),
         "beat": beat_clock.status(),
         "music_sync": music_sync.status(),
+        "plexamp": plexamp_client.status(),
     })
+
+
+@app.route("/api/plexamp/status", methods=["GET"])
+def api_plexamp_status():
+    return jsonify(plexamp_client.status())
+
+
+@app.route("/api/plexamp/config", methods=["POST"])
+def api_plexamp_config():
+    body = request.get_json(force=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "config must be an object"}), 400
+    cleaned, err = plexamp_client.apply_config(body)
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(plexamp_client.status())
 
 
 @app.route("/api/music/players", methods=["GET"])
@@ -1731,6 +2043,7 @@ def api_music_sync_start():
                      preset_id=body.get("preset_id"),
                      scene_id=body.get("scene_id"),
                      transition=transition)
+    _note_show_started({"pattern": pattern})
     return jsonify({"ok": True, "pattern": pattern,
                     "members": len(members)})
 
@@ -1738,6 +2051,10 @@ def api_music_sync_start():
 @app.route("/api/music-sync/stop", methods=["POST"])
 def api_music_sync_stop():
     music_sync.stop()
+    auto_choreographer.stop()
+    _sync_scheduler()
+    scheduler.manual_stop()
+    _note_show_stopped()
     return jsonify({"ok": True})
 
 
@@ -1745,9 +2062,99 @@ def api_music_sync_stop():
 def api_music_sync_status():
     return jsonify(music_sync.status())
 
+@app.route("/api/music-sync/auto", methods=["POST"])
+def api_music_sync_auto():
+    body = request.get_json(force=True) or {}
+    # Target: "target_type"/"target_id" (music-sync style) or a single
+    # "target" string "all" / "room:<id>" / "zone:<id>" (UI style).
+    _tgt = body.get("target")
+    if isinstance(_tgt, str) and _tgt:
+        _parts = _tgt.split(":", 1)
+        body = dict(body)
+        body["target_type"] = _parts[0]
+        body["target_id"] = _parts[1] if len(_parts) > 1 else None
+    target_type = body.get("target_type", "all")
+    target_id = body.get("target_id")
+    if target_type in ("room", "zone"):
+        table = rooms if target_type == "room" else zones
+        if target_id not in table:
+            return jsonify({"error": "unknown target"}), 404
+    elif target_type != "all":
+        return jsonify({"error": "target_type must be room, zone or all"}), 400
+    strobe_allowed = body.get("strobe_allowed", False)
+    if not isinstance(strobe_allowed, bool):
+        return jsonify({"error": "strobe_allowed must be true/false"}), 400
+    bpm = body.get("bpm")
+    duration = body.get("duration")
+    try:
+        if bpm is not None:
+            bpm = float(bpm)
+        if duration is not None:
+            duration = float(duration)
+    except (TypeError, ValueError):
+        return jsonify({"error": "bpm/duration must be numbers"}), 400
+    # Track: explicit body["track"] (dict, or an id string matching the
+    # current MA track) else MA now-playing.
+    track = body.get("track")
+    if isinstance(track, str):
+        now = _ma_now_playing()
+        track = now if now and (now.get("track_id") == track
+                                or now.get("uri") == track) else None
+        if track is None:
+            return jsonify({"error": "track not playing: %s"
+                                     % body["track"]}), 404
+    if track is None:
+        track = _ma_now_playing()
+    if track is None and bpm is None and duration is None:
+        return jsonify({"error": "no track playing and no bpm/duration "
+                                 "fallback given"}), 503
+    # Analysis when the track is a local file; else BPM/duration plan.
+    analysis = None
+    local_path = (track or {}).get("local_path")
+    if local_path:
+        from audio.beatclock import analyze_file
+        analysis, _err = analyze_file(
+            local_path, os.path.join(DATA_DIR, "analysis"))
+    if track is not None:
+        plan = plan_for_track(track, analysis=analysis,
+                              strobe_allowed=strobe_allowed)
+    else:
+        plan = build_plan(bpm=bpm, duration=duration,
+                          strobe_allowed=strobe_allowed)
+    members = _resolve_target(target_type, target_id)
+    palette = body.get("palette") or None
+    if palette:
+        try:
+            palette = [tuple(int(h.lstrip("#")[i:i + 2], 16)
+                             for i in (0, 2, 4)) for h in palette]
+        except (ValueError, TypeError):
+            palette = None
+    if not palette:
+        palette = [tuple(int(c.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+                   for c in SYNC_PALETTES["Party"]]
+    engine.stop()
+    effects.stop_all()
+    sync_stop()
+    sequence_engine.stop()
+    show_runner.stop()
+    auto_choreographer.stop()
+    for d in members:
+        udp_send(d["ip"], cmd_turn(1), timeout=0.5)
+    track_id = (track or {}).get("track_id") or (track or {}).get("uri")
+    auto_choreographer.run(music_sync, [d["id"] for d in members],
+                           palette, beat_clock, plan, track_id=track_id)
+    return jsonify({"ok": True, "segments": len(plan), "plan": plan,
+                    "members": len(members)})
+
+
+@app.route("/api/music-sync/auto/status", methods=["GET"])
+def api_music_sync_auto_status():
+    return jsonify(auto_choreographer.status())
+
 
 # ----------------------------------------------------------------------------
-# Beat-clock analysis (design §5, Option A + C; Option B is a stub)
+# Beat-clock analysis (design §5: Option A pre-analysis, Option B
+# live tap in audio/live_tap.py, Option C BPM fallback)
 # ----------------------------------------------------------------------------
 
 _scan_state = {"running": False, "analysed": 0, "skipped": 0, "errors": []}
@@ -1928,6 +2335,7 @@ def api_preset_play(pid):
                      _preset_palette(preset), preset_id=pid,
                      scene_id=preset.get("scene_id"),
                      transition=transition)
+    _note_show_started({"preset": pid})
     out = {"ok": True, "preset": pid, "members": len(dev_ids)}
     if warning:
         out["warning"] = warning
@@ -2017,6 +2425,7 @@ def api_sequences_play(sid):
     engine.stop()
     effects.stop_all()
     music_sync.stop()
+    auto_choreographer.stop()
     sync_stop()
     sequence_engine.stop()
     show_runner.stop()
@@ -2037,6 +2446,7 @@ def api_sequences_play(sid):
     sequence_engine.start(seq, bpm_override=body.get("bpm_override"),
                           transition=transition,
                           loop=bool(body.get("loop", True)))
+    _note_show_started({"sequence": sid})
     return jsonify({"ok": True, "sequence": sid, "members": len(dev_ids)})
 
 
@@ -2050,6 +2460,9 @@ def api_sequences_stop_one(sid):
         return jsonify({"error": "unknown sequence"}), 404
     sequence_engine.stop()
     show_runner.stop()
+    _sync_scheduler()
+    scheduler.manual_stop()
+    _note_show_stopped()
     return jsonify({"ok": True, "sequence": sid})
 
 
@@ -2057,6 +2470,9 @@ def api_sequences_stop_one(sid):
 def api_sequences_stop():
     sequence_engine.stop()
     show_runner.stop()
+    _sync_scheduler()
+    scheduler.manual_stop()
+    _note_show_stopped()
     return jsonify({"ok": True})
 
 
@@ -2188,6 +2604,7 @@ def api_shows_start(sid):
     engine.stop()
     effects.stop_all()
     music_sync.stop()
+    auto_choreographer.stop()
     sync_stop()
     sequence_engine.stop()
     show_runner.stop()
@@ -2201,6 +2618,7 @@ def api_shows_start(sid):
         show_runner.start(sid, transition=transition)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+    _note_show_started({"show": sid})
     return jsonify({"ok": True, "show": sid})
 
 
@@ -2209,6 +2627,9 @@ def api_shows_stop_one(sid):
     _sync_show_runner()
     show_runner.stop()
     sequence_engine.stop()
+    _sync_scheduler()
+    scheduler.manual_stop()
+    _note_show_stopped()
     return jsonify({"ok": True})
 
 
@@ -2217,6 +2638,9 @@ def api_shows_stop():
     _sync_show_runner()
     show_runner.stop()
     sequence_engine.stop()
+    _sync_scheduler()
+    scheduler.manual_stop()
+    _note_show_stopped()
     return jsonify({"ok": True})
 
 
@@ -2239,6 +2663,107 @@ def api_shows_status():
     return jsonify(show_runner.status())
 
 
+# ----------------------------------------------------------------------------
+# Schedule & show state (Sprint 3 — "The show runs itself")
+#
+# /api/schedule is entries CRUD (400 on a validation error, 404 on
+# an unknown id, 201 on create) plus /next, /enable and /disable.
+# /api/show-state reads and sets the attract / show / off machine
+# (400 on an illegal transition). The scheduler thread starts in
+# __main__ only — tests drive tick() directly.
+# ----------------------------------------------------------------------------
+
+@app.route("/api/schedule", methods=["GET"])
+def api_schedule_list():
+    _sync_scheduler()
+    return jsonify(schedule_store.to_dict())
+
+
+@app.route("/api/schedule", methods=["POST"])
+def api_schedule_create():
+    _sync_scheduler()
+    entry, err = schedule_store.create_entry(request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(entry), 201
+
+
+@app.route("/api/schedule/next", methods=["GET"])
+def api_schedule_next():
+    _sync_scheduler()
+    nxt = scheduler.next_run()
+    ns = scheduler.next_start()
+    nstop = scheduler.next_stop()
+    # Top-level next_start/next_stop/entry_name are what the UI
+    # displays; "next" keeps the single next-event shape.
+    return jsonify({"next": nxt,
+                    "next_start": ns["at"] if ns else None,
+                    "next_stop": nstop["at"] if nstop else None,
+                    "entry_name": (ns or nstop or {}).get("entry_name"),
+                    "entry_id": (ns or nstop or {}).get("entry_id"),
+                    "disarmed": bool(schedule_store.disarmed),
+                    "manual_hold_until": schedule_store.manual_hold_until})
+
+
+@app.route("/api/schedule/<eid>", methods=["GET"])
+def api_schedule_get(eid):
+    entry = schedule_store.get_entry(eid)
+    if not entry:
+        return jsonify({"error": "unknown schedule entry"}), 404
+    return jsonify(entry)
+
+
+@app.route("/api/schedule/<eid>", methods=["PUT"])
+def api_schedule_update(eid):
+    entry, err = schedule_store.update_entry(eid,
+                                             request.get_json(force=True))
+    if err:
+        return jsonify({"error": err}), \
+            404 if err == "unknown entry" else 400
+    return jsonify(entry)
+
+
+@app.route("/api/schedule/<eid>", methods=["DELETE"])
+def api_schedule_delete(eid):
+    if not schedule_store.delete_entry(eid):
+        return jsonify({"error": "unknown schedule entry"}), 404
+    return jsonify({"ok": True})
+
+
+@app.route("/api/schedule/enable", methods=["POST"])
+def api_schedule_enable():
+    _sync_scheduler()
+    scheduler.enable()
+    return jsonify({"ok": True, "disarmed": False,
+                    "manual_hold_until": None})
+
+
+@app.route("/api/schedule/disable", methods=["POST"])
+def api_schedule_disable():
+    _sync_scheduler()
+    scheduler.disable()
+    return jsonify({"ok": True, "disarmed": True})
+
+
+@app.route("/api/show-state", methods=["GET"])
+def api_show_state():
+    return jsonify(show_state.status())
+
+
+@app.route("/api/show-state", methods=["POST"])
+def api_show_state_set():
+    body = request.get_json(force=True, silent=True) or {}
+    state = body.get("state")
+    if not isinstance(state, str) or not state:
+        return jsonify(
+            {"error": "state required (off, attract or show)"}), 400
+    try:
+        show_state.set_state(state)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify(show_state.status())
+
+
 if __name__ == "__main__":
     print("Scanning LAN for Govee devices...")
     found = refresh_devices()
@@ -2252,4 +2777,8 @@ if __name__ == "__main__":
     ma_client.start()
     if ma_client.configured:
         print("Music Assistant: connecting to %s" % _ma_cfg["url"])
+    # Scheduler: no-op with no entries configured. A daemon thread
+    # ticking every 30 s; stopped on shutdown via atexit.
+    scheduler.start()
+    atexit.register(scheduler.stop)
     app.run(host="0.0.0.0", port=8055, threaded=True)
