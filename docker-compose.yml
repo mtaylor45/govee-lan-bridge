@@ -35,6 +35,10 @@ services:
 
   govee-lan-bridge:
     build: .
+    # Portainer requires an image name for build services — without this
+    # line its stack deploy fails with "no image specified". Plain
+    # `docker compose` would auto-name it, but Portainer does not.
+    image: govee-lan-bridge:latest
     network_mode: host
     restart: unless-stopped
     volumes:
