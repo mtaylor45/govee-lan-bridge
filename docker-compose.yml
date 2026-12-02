@@ -39,6 +39,11 @@ services:
     # line its stack deploy fails with "no image specified". Plain
     # `docker compose` would auto-name it, but Portainer does not.
     image: govee-lan-bridge:latest
+    # Portainer pulls images before deploying, and `govee-lan-bridge:latest`
+    # does not exist on Docker Hub — without this line the deploy fails
+    # with "pull access denied". `build` tells Compose to skip the pull
+    # and always build from the repo instead (so redeploys pick up new code).
+    pull_policy: build
     network_mode: host
     restart: unless-stopped
     volumes:
