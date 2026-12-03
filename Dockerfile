@@ -6,17 +6,18 @@
 # discovery would find zero lights. Host mode also keeps the port
 # mapping trivial: the bridge is on :8055 of the host.
 #
-# aubio (beat analysis) needs libsndfile at runtime. On ARM64
-# (Raspberry Pi) verify the aubio wheel at build time — if no wheel
-# is available, add build-essential + libsndfile1-dev + libfftw3-dev
-# and build aubio from source, or install it from piwheels.
+# aubio (beat analysis) needs libsndfile at runtime, and there is no
+# prebuilt aubio 0.4.9 wheel for Python 3.12, so pip builds it from
+# source — that needs a compiler and pkg-config (plus libsndfile1-dev
+# and libfftw3-dev so the build finds sndfile/FFTW support). Proven
+# 3 Dec 2026: the build fails without them (gcc: No such file).
 
 FROM python:3.12-slim
 
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libsndfile1 \
+    && apt-get install -y --no-install-recommends libsndfile1 build-essential pkg-config libsndfile1-dev libfftw3-dev \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
