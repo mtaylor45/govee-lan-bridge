@@ -518,14 +518,22 @@ class MusicAssistantClient:
         return _norm_track(item, target, self._elapsed_for(target))
 
     def play_media(self, player_id, uri, name=None):
-        """Start a playlist/track URI on a player. Returns True on success."""
+        """Start a playlist/track URI on a player. Returns True on success.
+
+        ``media`` goes as a list of URI strings — the shape verified
+        end-to-end against live MA 2.10.1. The old code sent a bare
+        ``{"uri": ..., "name": ...}`` dict, which MA rejects: a dict is
+        parsed as a MediaItem, and MediaItem requires item_id, provider
+        and media_type, so the server answered with a validation error
+        and preset Play always reported "could not start the playlist".
+        """
         if not player_id or not uri:
             return False
         try:
             res = self._send_command(
                 "player_queues/play_media",
                 {"queue_id": player_id,
-                 "media": {"uri": uri, "name": name or uri},
+                 "media": [uri],
                  "option": "replace"}, timeout=15)
         except Exception:
             return False

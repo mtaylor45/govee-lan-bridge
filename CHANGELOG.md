@@ -4,6 +4,19 @@ All notable changes to the Govee LAN Bridge, newest first. Dates are
 when the work landed. The project is Docker-only; upgrade with
 `git pull` + `docker compose up --build -d` (see README).
 
+## 1.1.4 — 2026-12-05 (preset Play starts the playlist)
+
+- Preset Play showed the playlist in the dropdown but always failed
+  with "Music Assistant could not start the playlist": play_media()
+  sent ``media`` as a bare ``{"uri": ..., "name": ...}`` dict, which MA
+  parses as a MediaItem — and MediaItem requires item_id, provider
+  and media_type, so the server answered with a validation error.
+  ``media`` now goes as a list of URI strings
+  (``["library://playlist/…"]``), the shape verified end-to-end
+  against live MA 2.10.1. The player dropdown already sends the
+  player_id as ``queue_id``, which is correct.
+- 2 new tests; 529 tests passing.
+
 ## 1.1.3 — 2026-12-05 (Music Assistant playlists + now-playing)
 
 - The preset Playlist dropdown stayed empty although MA lists hundreds

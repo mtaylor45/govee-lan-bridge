@@ -1,4 +1,4 @@
-# Govee LAN Bridge — v1.1.3
+# Govee LAN Bridge — v1.1.4
 
 A Philips Hue-style web controller for Govee lights, driven over the
 **Govee LAN API** (local UDP — no cloud round-trip, no rate limits,
@@ -223,7 +223,7 @@ is covered by the deployment steps above. If the UI looks stale
 after an upgrade, hard-refresh the page — the service worker caches
 the app shell and picks the new version up on the next load. The
 running version is in the UI footer and in `GET /api/status`
-(`"version"`, currently `1.1.3`).
+(`"version"`, currently `1.1.4`).
 
 ## Docs
 
@@ -672,7 +672,7 @@ Full troubleshooting guide: [docs/site/troubleshooting.html](docs/site/troublesh
 .
 ├── bridge.py            # Flask app: HTTP <-> Govee LAN, scene/effect/
 │                        # music-sync engines, rooms/zones, presets, Spotify
-├── version.py           # VERSION = "1.1.3" (in GET /api/status + UI footer)
+├── version.py           # VERSION = "1.1.4" (in GET /api/status + UI footer)
 ├── patterns.py          # 17 patterns: scene + music-sync + Sprint 2 set
 ├── sequences.py         # SequencesStore (data/sequences/<id>.json)
 ├── sequence_engine.py   # SequenceEngine: timeline playback

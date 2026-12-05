@@ -241,6 +241,32 @@ class MaClientPlaylistsTestCase(unittest.TestCase):
         self.assertIn("bogus/command", str(ctx.exception))
         self.assertIn("22", str(ctx.exception))
 
+    def test_play_media_sends_uri_list(self):
+        self._start_client()
+        ok = self.client.play_media("test_player",
+                                    "library://playlist/1", "Christmas")
+        self.assertTrue(ok)
+        app = FakeMAApp.instances[0]
+        calls = [m for m in app.sent
+                 if m.get("command") == "player_queues/play_media"]
+        self.assertEqual(len(calls), 1)
+        # MA 2.10 wants media as a list of URI strings (verified live
+        # against 2.10.1); a bare {"uri": ..., "name": ...} dict is
+        # parsed as a MediaItem and rejected for missing fields.
+        self.assertEqual(calls[0]["args"], {
+            "queue_id": "test_player",
+            "media": ["library://playlist/1"],
+            "option": "replace",
+        })
+
+    def test_play_media_false_on_ma_error(self):
+        self._start_client()
+        FakeMAApp.errors = {
+            "player_queues/play_media": (400, "Invalid media item")}
+        ok = self.client.play_media("test_player",
+                                    "library://playlist/1", "Christmas")
+        self.assertFalse(ok)
+
     def test_partial_playlist_batches_accumulate(self):
         FakeMAApp.partial_playlists = True
         self._start_client()
