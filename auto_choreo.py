@@ -334,14 +334,24 @@ class AutoChoreographer:
         self._track_id = None
         self._current_idx = None
         self._poll_interval = 0.1
+        self._bpm = None  # effective BPM for the run (see run())
 
     # -- lifecycle ---------------------------------------------------------
 
     def run(self, engine, device_ids, palette, clock, plan,
-            track_id=None, poll_interval=0.1):
+            track_id=None, poll_interval=0.1, bpm=None):
         """Start following ``plan`` on ``engine``. Non-blocking: a
         daemon monitor thread does the switching. Raises ValueError
-        on an empty plan or unknown pattern."""
+        on an empty plan or unknown pattern.
+
+        ``bpm`` is the run's effective BPM (analysis, track, or
+        caller-supplied, else the plan fallback). It is passed into
+        every segment as ``bpm_override`` so the beat clock locks:
+        without it the engine's track refresh finds no BPM anywhere
+        (MA tracks carry no ``local_path`` and no BPM metadata) and
+        the clock never locks — strobe never fires and the monitor
+        never switches segments.
+        """
         if not plan:
             raise ValueError("auto-choreo needs a non-empty plan")
         for seg in plan:
@@ -359,6 +369,7 @@ class AutoChoreographer:
             self._track_id = track_id
             self._current_idx = None
             self._poll_interval = poll_interval
+            self._bpm = float(bpm) if bpm else None
             self._running = True
         self._switch_to(0)
         self._thread = threading.Thread(target=self._monitor, daemon=True)
@@ -368,6 +379,7 @@ class AutoChoreographer:
         with self._lock:
             self._running = False
             self._current_idx = None
+            self._bpm = None
         t = self._thread
         if t and t.is_alive() and t is not threading.current_thread():
             t.join(timeout=2)
@@ -411,6 +423,8 @@ class AutoChoreographer:
             palette = list(self._palette)
             params = dict(seg.get("params") or {})
             params.setdefault("intensity", seg.get("intensity", 0.8))
+            if self._bpm:
+                params.setdefault("bpm_override", self._bpm)
             self._current_idx = idx
         engine.start(seg["pattern"], params, devices, palette)
 

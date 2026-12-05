@@ -5,4 +5,4 @@ Single source of truth for the version string. Surfaced in
 Keep it semver-like ``X.Y.Z`` — see tests/test_version.py.
 """
 
-VERSION = "1.1.4"
+VERSION = "1.1.5"

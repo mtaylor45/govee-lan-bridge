@@ -4,6 +4,30 @@ All notable changes to the Govee LAN Bridge, newest first. Dates are
 when the work landed. The project is Docker-only; upgrade with
 `git pull` + `docker compose up --build -d` (see README).
 
+## 1.1.5 — 2026-12-05 (beat lock: BPM reaches the clock)
+
+- Auto-DJ and presets picked up the palette but the musicbar never
+  showed a beat lock, and strobe / beat effects never fired. Root
+  cause: the beat clock only locks when it has a BPM source, and for
+  MA tracks there was none — ``_norm_track`` never sets
+  ``local_path`` (so aubio analysis never runs), MA carries no BPM
+  in track metadata, and the live tap is off by default. Worse, the
+  BPM the plan already knew never reached the clock: Auto-DJ's
+  segments carry empty params, and preset Play read
+  ``bpm_override`` from the top level of the preset while the schema
+  stores it under ``params`` — so even a preset BPM was dropped.
+  Fixed on three sides: the Auto-DJ endpoint computes the effective
+  BPM (analysis → track → body → 120 fallback) and the choreographer
+  passes it into every segment as ``bpm_override``; preset Play
+  reads ``params.bpm_override``; and both the Auto-DJ and preset
+  forms now have a BPM field, so the real BPM can be typed in for a
+  Spotify track (the clock then locks free-running, re-synced on
+  elapsed time). Strobe is still gated on the lock, so it now fires.
+  Known limit, unchanged: local-file auto-analysis still needs the
+  MA-track → local-file mapping, which was never built — typing the
+  BPM is the workaround until then.
+- 7 new tests; 536 tests passing.
+
 ## 1.1.4 — 2026-12-05 (preset Play starts the playlist)
 
 - Preset Play showed the playlist in the dropdown but always failed

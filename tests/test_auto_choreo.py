@@ -237,6 +237,29 @@ class TestAutoChoreographerRun(unittest.TestCase):
         self.assertFalse(self.choreo.status()["active"])
         self.assertIsNone(self.choreo.status()["current"])
 
+    def test_run_passes_bpm_override_to_engine(self):
+        # The beat clock only locks when it has a BPM: MA tracks carry
+        # no local_path and no BPM metadata, so the run's BPM must
+        # reach the engine as bpm_override on every segment.
+        self.choreo.run(self.engine, ["dev1"], [(255, 0, 0)],
+                        self.clock, self.plan, track_id="track-x",
+                        poll_interval=0.01, bpm=128)
+        self.assertEqual(self._wait_for_starts(1), 1)
+        self.assertEqual(self.engine.starts[0]["params"]["bpm_override"],
+                         128)
+        # A later segment switch carries it too.
+        self.clock.beat_idx = 32
+        self.assertEqual(self._wait_for_starts(2), 2)
+        self.assertEqual(self.engine.starts[1]["params"]["bpm_override"],
+                         128)
+
+    def test_run_without_bpm_has_no_override(self):
+        self.choreo.run(self.engine, ["dev1"], [(255, 0, 0)],
+                        self.clock, self.plan, poll_interval=0.01)
+        self.assertEqual(self._wait_for_starts(1), 1)
+        self.assertNotIn("bpm_override",
+                         self.engine.starts[0]["params"])
+
     def test_empty_plan_rejected(self):
         with self.assertRaises(ValueError):
             self.choreo.run(self.engine, ["dev1"], [(255, 0, 0)],

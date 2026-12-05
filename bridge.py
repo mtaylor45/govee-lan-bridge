@@ -40,7 +40,8 @@ from ma_client import MusicAssistantClient
 from audio.beatclock import BeatClock
 from music_sync import MusicSyncEngine, PATTERNS
 from audio.live_tap import LiveAudioTap, load_tap_config
-from auto_choreo import AutoChoreographer, build_plan, plan_for_track
+from auto_choreo import (AutoChoreographer, build_plan, plan_for_track,
+                         FALLBACK_BPM)
 from presets import PresetsStore
 
 # Sprint 2 (Choreography): sequences, shows, transitions and the
@@ -2530,10 +2531,22 @@ def api_music_sync_auto():
     for d in members:
         udp_send(d["ip"], cmd_turn(1), timeout=0.5)
     track_id = (track or {}).get("track_id") or (track or {}).get("uri")
+    # The beat clock needs a BPM to lock, and the plan is the only
+    # place one is known: analysis wins, then the track's own BPM,
+    # then the body's, then the plan fallback (120). Without this the
+    # clock has no source — MA tracks carry no local_path and no BPM
+    # metadata — so strobe never fires, the musicbar shows no beat
+    # lock, and the choreographer never switches segments.
+    meta = (track or {}).get("metadata") or {}
+    effective_bpm = ((analysis or {}).get("bpm")
+                     or (track or {}).get("bpm")
+                     or meta.get("bpm") or meta.get("tempo")
+                     or bpm or FALLBACK_BPM)
     auto_choreographer.run(music_sync, [d["id"] for d in members],
-                           palette, beat_clock, plan, track_id=track_id)
+                           palette, beat_clock, plan, track_id=track_id,
+                           bpm=effective_bpm)
     return jsonify({"ok": True, "segments": len(plan), "plan": plan,
-                    "members": len(members)})
+                    "members": len(members), "bpm": effective_bpm})
 
 
 @app.route("/api/music-sync/auto/status", methods=["GET"])
@@ -2718,8 +2731,15 @@ def api_preset_play(pid):
         if dev:
             udp_send(dev["ip"], cmd_turn(1), timeout=0.5)
     params = dict(preset.get("params") or {})
-    if preset.get("bpm_override") is not None:
-        params["bpm_override"] = preset["bpm_override"]
+    # bpm_override lives under params in the preset schema (see
+    # presets.py); a top-level key is accepted as a fallback for
+    # presets written by hand. The old code read only the top level,
+    # so a preset BPM never reached the engine.
+    _preset_bpm = params.get("bpm_override")
+    if _preset_bpm is None:
+        _preset_bpm = preset.get("bpm_override")
+    if _preset_bpm is not None:
+        params["bpm_override"] = _preset_bpm
     music_sync.start(preset.get("pattern", "pulse"), params, dev_ids,
                      _preset_palette(preset), preset_id=pid,
                      scene_id=preset.get("scene_id"),
