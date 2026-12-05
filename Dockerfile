@@ -21,7 +21,14 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# aubio 0.4.9 builds from source (no cp312 wheel) and its setup.py
+# requires numpy at build time. pip's build isolation would install
+# numpy 2 into the build env, whose headers break aubio's ufuncs.c
+# (const npy_intp* signature). So install numpy 1.x first, then build
+# the rest against it without isolation. Verified 5 Dec 2026: this
+# exact sequence builds aubio 0.4.9 cleanly on Python 3.12.
+RUN pip install --no-cache-dir "numpy>=1.26,<2" \
+    && pip install --no-cache-dir --no-build-isolation -r requirements.txt
 
 COPY bridge.py ma_client.py music_sync.py presets.py version.py \
      auto_choreo.py custom_scenes.py emergency.py layout.py \
