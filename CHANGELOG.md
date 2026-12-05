@@ -4,6 +4,18 @@ All notable changes to the Govee LAN Bridge, newest first. Dates are
 when the work landed. The project is Docker-only; upgrade with
 `git pull` + `docker compose up --build -d` (see README).
 
+## 1.1.2 — 2026-12-05 (Music Assistant auth handshake)
+
+- The MA client sent its `auth` command immediately on connect, before
+  MA's `server_info` frame — MA ignores commands sent before it — and
+  from the websocket read callback, so the read loop was blocked while
+  waiting for a reply that could never arrive. Net effect: auth always
+  timed out ("auth failed: no reply to auth") even with a valid token.
+  Auth is now sent only after `server_info` arrives (5 s fallback for
+  servers that never send it), and from a worker thread.
+- 2 new tests (auth waits for server_info; fallback without it);
+  521 tests passing.
+
 ## 1.1.1 — 2026-12-05 (Manually-added devices survive restarts)
 
 - Manually-added lights (`POST /api/devices/add`, the fallback when

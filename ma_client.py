@@ -9,9 +9,12 @@ MA 2.x speaks a small JSON-RPC-style protocol over ``ws://<host>:8095/ws``:
   "data": <any>}`` (push)
 
 Authentication (MA 2.7+) uses a long-lived token (MA Settings ->
-Security) sent with the ``auth`` command. The client keeps one
-persistent connection with auto-reconnect and re-fetches player/queue
-state on any event, plus a periodic poll as a backstop — so
+Security) sent with the ``auth`` command. The auth command goes out
+only after MA's ``server_info`` frame arrives — commands sent before
+it are ignored — and never from the websocket read callback, where
+blocking on the reply would deadlock message reading. The client
+keeps one persistent connection with auto-reconnect and re-fetches
+player/queue state on any event, plus a periodic poll as a backstop — so
 now-playing stays correct even if an event name differs between MA
 versions.
 
@@ -35,6 +38,13 @@ try:
     import websocket  # websocket-client
 except ImportError:  # pragma: no cover - degraded mode
     websocket = None
+
+
+# How long to wait for MA's server_info frame before sending auth anyway.
+# MA sends server_info immediately on connect and ignores commands sent
+# before it arrives, so auth must wait for it. The fallback covers
+# servers that never send server_info.
+SERVER_INFO_WAIT_S = 5.0
 
 
 def _norm_track(item, player, elapsed_s):
@@ -96,6 +106,7 @@ class MusicAssistantClient:
         self._playlists = []
         self._last_seen = 0.0
         self._server_info = {}
+        self._server_info_event = threading.Event()
 
     # ------------------------------------------------------------------
     # configuration / lifecycle
@@ -180,8 +191,25 @@ class MusicAssistantClient:
             self._connected = True
             self._error = None
             self._last_seen = time.time()
+            self._server_info = {}
+            self._auth_tried = False
+        self._server_info_event.clear()
         if self.token:
-            self._authenticate()
+            # Auth waits for MA's server_info frame (commands sent
+            # before it are ignored) and runs on a worker thread:
+            # websocket-client reads messages on this callback's
+            # thread, so blocking here would deadlock the reply.
+            threading.Thread(target=self._wait_for_server_info_and_auth,
+                             args=(ws,), daemon=True).start()
+
+    def _wait_for_server_info_and_auth(self, ws):
+        """Send auth once MA has said hello (or the wait expires)."""
+        self._server_info_event.wait(timeout=SERVER_INFO_WAIT_S)
+        with self._lock:
+            if (not self._running or self._ws is not ws
+                    or not self._connected or self._authenticated):
+                return
+        self._authenticate()
 
     def _on_close(self, ws, code, reason):
         with self._lock:
@@ -247,6 +275,7 @@ class MusicAssistantClient:
         if msg.get("message_id") == "server_info" or "server_info" in msg:
             with self._lock:
                 self._server_info = msg.get("result", msg)
+            self._server_info_event.set()
 
     def _send_command(self, command, args=None, timeout=10):
         """Send a command and wait for its result. Raises on failure."""
