@@ -1653,6 +1653,84 @@ def api_layout_zones():
     return jsonify(zones_with_regions(layout_store.get(), zone_list))
 
 
+# ---------------------------------------------------------------------------
+# Layout background photo — a picture of the house drawn behind the
+# layout canvas, so zone regions can be drawn over the real house.
+# The file lives in DATA_DIR as layout-background.<ext>; the layout
+# document only names it (validated as a plain filename in
+# layout.validate_layout), never a path.
+# ---------------------------------------------------------------------------
+
+LAYOUT_BG_EXTS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                  ".png": "image/png", ".webp": "image/webp"}
+LAYOUT_BG_MAX_BYTES = 5 * 1024 * 1024
+LAYOUT_BG_PREFIX = "layout-background"
+
+
+def _layout_bg_set(filename):
+    """Record the background filename on the layout document."""
+    doc = layout_store.get()
+    doc["background"] = filename
+    _cleaned, err = layout_store.put(doc)
+    return err
+
+
+@app.route("/api/layout/background", methods=["POST"])
+def api_layout_background_upload():
+    if "photo" not in request.files:
+        return jsonify({"error": "no photo file (field 'photo')"}), 400
+    f = request.files["photo"]
+    if not f.filename:
+        return jsonify({"error": "empty filename"}), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in LAYOUT_BG_EXTS:
+        return jsonify(
+            {"error": "photo must be a .jpg, .png or .webp image"}), 400
+    data = f.read(LAYOUT_BG_MAX_BYTES + 1)
+    if len(data) > LAYOUT_BG_MAX_BYTES:
+        return jsonify({"error": "photo must be under 5 MB"}), 400
+    if not data:
+        return jsonify({"error": "empty photo"}), 400
+    os.makedirs(DATA_DIR, exist_ok=True)
+    for old in os.listdir(DATA_DIR):
+        if old.startswith(LAYOUT_BG_PREFIX + "."):
+            try:
+                os.remove(os.path.join(DATA_DIR, old))
+            except OSError:
+                pass
+    filename = LAYOUT_BG_PREFIX + ext
+    with open(os.path.join(DATA_DIR, filename), "wb") as fh:
+        fh.write(data)
+    err = _layout_bg_set(filename)
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify({"ok": True, "background": filename})
+
+
+@app.route("/api/layout/background", methods=["GET"])
+def api_layout_background_get():
+    name = layout_store.get().get("background")
+    if not isinstance(name, str) or "/" in name or "\\" in name:
+        return jsonify({"error": "no background photo"}), 404
+    if not os.path.isfile(os.path.join(DATA_DIR, name)):
+        return jsonify({"error": "no background photo"}), 404
+    return send_from_directory(DATA_DIR, name)
+
+
+@app.route("/api/layout/background", methods=["DELETE"])
+def api_layout_background_delete():
+    name = layout_store.get().get("background")
+    if isinstance(name, str) and name:
+        try:
+            os.remove(os.path.join(DATA_DIR, name))
+        except OSError:
+            pass
+    err = _layout_bg_set(None)
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify({"ok": True})
+
+
 @app.route("/api/rooms/<gid>/power", methods=["POST"])
 def api_room_power(gid):
     g, err = _group_or_404("room", gid)

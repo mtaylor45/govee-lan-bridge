@@ -482,6 +482,19 @@
     <button class="btn" onclick="loadLayout()">↻ Reload layout</button>
     <button class="btn" onclick="saveLayout()">💾 Save layout</button>
   </div>
+  <div class="form" id="layout-bg-form">
+    <h3>Background photo</h3>
+    <div class="note">Upload a photo of your house and it becomes the canvas
+      background — draw your zone regions right over it. The photo is stored
+      on the bridge and survives restarts. It is stretched to fill the canvas,
+      so positions on the photo line up with the 0–100 layout coordinates.</div>
+    <div class="row">
+      <input type="file" id="layout-bg-file" accept="image/jpeg,image/png,image/webp">
+      <button class="btn" onclick="uploadLayoutBackground()">Upload photo</button>
+      <button class="btn" onclick="removeLayoutBackground()">Remove photo</button>
+    </div>
+    <div class="kv" id="layout-bg-status" aria-live="polite"></div>
+  </div>
   <div class="form" id="layout-zone-form">
     <h3 id="layout-zone-form-title">Add a zone region</h3>
     <input type="hidden" id="layout-editing-region" value="">
@@ -854,7 +867,7 @@
   <button id="np-stop" onclick="stopScene()">■ Stop</button>
 </div>
 
-<footer>Govee LAN Bridge · <span id="app-version">v1.0.0</span> · scenes run on the bridge — safe to close this tab</footer>
+<footer>Govee LAN Bridge · <span id="app-version">v1.1.0</span> · scenes run on the bridge — safe to close this tab</footer>
 
 <script>
 const PRESETS = ["#ff0000","#ff7f00","#ffff00","#00ff00","#00ffff","#0000ff","#8b00ff","#ff00ff","#ffffff","#ffb46b"];
@@ -2874,7 +2887,7 @@ const LAYOUT = {
   data: null, preview: {}, previewSource: "—", previewFrame: null,
   selectedDev: null, selectedRegion: null, drag: null,
   visible: false, builderPreview: false, rafId: null,
-  pendingSaveDev: null, pendingSaveTimer: null
+  pendingSaveDev: null, pendingSaveTimer: null, bgImg: null
 };
 
 function layoutDefaultPos(i){
@@ -2909,10 +2922,55 @@ async function loadLayout(){
   LAYOUT.data = data;
   fillLayoutZoneLink();
   updateLayoutSelected();
+  loadLayoutBackground();
   drawLayout();
   const n = (typeof devices !== "undefined" ? devices.length : 0);
   const c = document.getElementById("layout-count");
   if(c) c.textContent = String(n);
+}
+function loadLayoutBackground(){
+  LAYOUT.bgImg = null;
+  const name = LAYOUT.data && LAYOUT.data.background;
+  if(!name) return;
+  const img = new Image();
+  img.onload = function(){ LAYOUT.bgImg = img; drawLayout(); };
+  img.onerror = function(){ LAYOUT.bgImg = null; drawLayout(); };
+  img.src = "/api/layout/background?" + Date.now();
+}
+async function uploadLayoutBackground(){
+  const input = document.getElementById("layout-bg-file");
+  const status = document.getElementById("layout-bg-status");
+  if(!input || !input.files || !input.files[0]){
+    if(status) status.textContent = "Choose a photo first.";
+    return;
+  }
+  const file = input.files[0];
+  if(status) status.textContent = "Uploading " + file.name + "…";
+  try{
+    const fd = new FormData();
+    fd.append("photo", file);
+    const res = await fetch("/api/layout/background", {method: "POST", body: fd});
+    const body = await res.json().catch(function(){ return {}; });
+    if(!res.ok) throw new Error(body.error || ("Upload failed (" + res.status + ")"));
+    if(LAYOUT.data) LAYOUT.data.background = body.background;
+    loadLayoutBackground();
+    if(status) status.textContent = "Background photo saved.";
+  }catch(e){
+    if(status) status.textContent = "Upload failed: " + (e && e.message ? e.message : e);
+  }
+}
+async function removeLayoutBackground(){
+  const status = document.getElementById("layout-bg-status");
+  try{
+    const res = await fetch("/api/layout/background", {method: "DELETE"});
+    if(!res.ok) throw new Error("Remove failed (" + res.status + ")");
+    if(LAYOUT.data) LAYOUT.data.background = null;
+    LAYOUT.bgImg = null;
+    drawLayout();
+    if(status) status.textContent = "Background photo removed.";
+  }catch(e){
+    if(status) status.textContent = "Remove failed: " + (e && e.message ? e.message : e);
+  }
 }
 async function saveLayout(){
   if(!LAYOUT.data) return;
@@ -3165,6 +3223,14 @@ function drawLayout(){
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = "#0a0e14";
   ctx.fillRect(0, 0, W, H);
+  // Background photo (stretched to fill the canvas, so positions on
+  // the photo line up with the 0-100 layout coordinates), dimmed so
+  // region fills and labels stay readable over it.
+  if(LAYOUT.bgImg && LAYOUT.bgImg.complete && LAYOUT.bgImg.naturalWidth){
+    ctx.drawImage(LAYOUT.bgImg, 0, 0, W, H);
+    ctx.fillStyle = "rgba(10,14,20,0.35)";
+    ctx.fillRect(0, 0, W, H);
+  }
   // Outline
   const o = LAYOUT.data.outline || {type: "rectangle", width: 100, height: 60};
   ctx.strokeStyle = "#3d4a61"; ctx.lineWidth = 3;

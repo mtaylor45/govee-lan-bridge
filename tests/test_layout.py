@@ -299,5 +299,27 @@ class LayoutStoreTestCase(unittest.TestCase):
         self.assertEqual(out[0]["name"], "Front")
 
 
+class LayoutBackgroundTestCase(unittest.TestCase):
+    def test_default_has_no_background(self):
+        self.assertIsNone(default_layout()["background"])
+
+    def test_good_background_filename_passes(self):
+        cleaned, err = validate_layout(_doc(background="layout-background.jpg"))
+        self.assertIsNone(err)
+        self.assertEqual(cleaned["background"], "layout-background.jpg")
+
+    def test_missing_background_fills_in_none(self):
+        cleaned, err = validate_layout(_doc())
+        self.assertIsNone(err)
+        self.assertIsNone(cleaned["background"])
+
+    def test_background_rejects_paths_and_bad_extensions(self):
+        for bad in ("../secret.jpg", "sub/photo.jpg", "photo.bmp",
+                    "photo", ".jpg", 12, True):
+            cleaned, err = validate_layout(_doc(background=bad))
+            self.assertIsNotNone(err, bad)
+            self.assertIsNone(cleaned)
+
+
 if __name__ == "__main__":
     unittest.main()

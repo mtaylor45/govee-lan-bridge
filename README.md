@@ -1,4 +1,4 @@
-# Govee LAN Bridge — v1.0.0
+# Govee LAN Bridge — v1.1.0
 
 A Philips Hue-style web controller for Govee lights, driven over the
 **Govee LAN API** (local UDP — no cloud round-trip, no rate limits,
@@ -223,7 +223,7 @@ is covered by the deployment steps above. If the UI looks stale
 after an upgrade, hard-refresh the page — the service worker caches
 the app shell and picks the new version up on the next load. The
 running version is in the UI footer and in `GET /api/status`
-(`"version"`, currently `1.0.0`).
+(`"version"`, currently `1.1.0`).
 
 ## Docs
 
@@ -378,6 +378,10 @@ audio-analysis API to new apps in November 2024).
   (`/api/layout`, `data/layout.json`) holds the house/yard outline,
   zone regions, and light positions — dragging a light into a region
   joins that zone; outside every region it is unzoned, never lost.
+  A photo of the house can be uploaded from the Layout tab
+  (`POST /api/layout/background`, stored as
+  `data/layout-background.jpg`) and is drawn behind the canvas, so
+  regions are drawn over the real house.
   The live preview (`GET /api/preview`) reports exactly what the
   bridge is sending to the lights, frame for frame
   (`{devices: {id: [r, g, b] | null}, source, frame_id}`), read-only
@@ -521,6 +525,9 @@ schedule-entry id as noted.
 | GET/PUT | `/api/layout` | whole layout document (outline, regions, light positions) |
 | POST | `/api/layout/lights/<id>/place` | place a light `{"x", "y"}` → zone it lands in (or `null`) |
 | GET | `/api/layout/zones` | zones with their regions attached |
+| POST | `/api/layout/background` | upload a house photo (multipart field `photo`, .jpg/.png/.webp, ≤ 5 MB) as the canvas background |
+| GET | `/api/layout/background` | the uploaded background photo (404 when none) |
+| DELETE | `/api/layout/background` | remove the background photo |
 | GET | `/api/spotify/status` | configured/linked + redirect URI to register |
 | GET | `/api/spotify/login`, `/api/spotify/callback` | Spotify OAuth (auth-code flow) |
 | POST | `/api/spotify/disconnect` | unlink Spotify (also stops sync) |
@@ -665,7 +672,7 @@ Full troubleshooting guide: [docs/site/troubleshooting.html](docs/site/troublesh
 .
 ├── bridge.py            # Flask app: HTTP <-> Govee LAN, scene/effect/
 │                        # music-sync engines, rooms/zones, presets, Spotify
-├── version.py           # VERSION = "1.0.0" (in GET /api/status + UI footer)
+├── version.py           # VERSION = "1.1.0" (in GET /api/status + UI footer)
 ├── patterns.py          # 17 patterns: scene + music-sync + Sprint 2 set
 ├── sequences.py         # SequencesStore (data/sequences/<id>.json)
 ├── sequence_engine.py   # SequenceEngine: timeline playback

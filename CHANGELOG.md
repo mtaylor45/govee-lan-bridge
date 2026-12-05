@@ -4,6 +4,19 @@ All notable changes to the Govee LAN Bridge, newest first. Dates are
 when the work landed. The project is Docker-only; upgrade with
 `git pull` + `docker compose up --build -d` (see README).
 
+## 1.1.0 — 2026-12-05 (Layout background photo)
+
+- Layout background photo: upload a picture of the house from the
+  Layout tab and it is drawn behind the canvas, so zone regions are
+  drawn over the real house (`POST / GET / DELETE
+  /api/layout/background`, stored as `data/layout-background.jpg`,
+  .jpg/.png/.webp, 5 MB cap; the layout document names it in a
+  `background` field, validated as a plain filename).
+- The photo is stretched to fill the canvas and dimmed so region
+  fills and labels stay readable; positions on the photo line up
+  with the 0–100 layout coordinates.
+- 9 new tests (validation + API round-trip); 502 tests passing.
+
 ## 1.0.0 — 2026-12-01 (Sprint 5, "Scale & share" — release polish)
 
 First versioned release.

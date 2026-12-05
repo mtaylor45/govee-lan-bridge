@@ -11,6 +11,7 @@ skip lifts and the tests run for real.
 Run from the project root:  python3 -m unittest discover -s tests -v
 """
 
+import io
 import os
 import sys
 import tempfile
@@ -372,6 +373,53 @@ class GuestAndStatusApiTestCase(unittest.TestCase):
         self.assertEqual(body["custom_scenes"], 0)
         self.assertIn("preview", body)
         self.assertEqual(body["preview"]["source"], "idle")
+
+
+class LayoutBackgroundApiTestCase(LayoutApiTestCase):
+    # -- POST / GET / DELETE /api/layout/background -----------------
+    def _upload(self, name="house.jpg", payload=b"\xff\xd8\xff\xe0fake-jpeg"):
+        return self.client.post(
+            "/api/layout/background",
+            data={"photo": (io.BytesIO(payload), name)},
+            content_type="multipart/form-data")
+
+    def test_get_background_404_when_none(self):
+        resp = self.client.get("/api/layout/background")
+        self.assertEqual(resp.status_code, 404)
+
+    def test_upload_and_get_round_trip(self):
+        resp = self._upload()
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(resp.get_json()["background"],
+                         "layout-background.jpg")
+        path = os.path.join(self._tmp.name, "layout-background.jpg")
+        self.assertTrue(os.path.isfile(path))
+        with open(path, "rb") as fh:
+            self.assertEqual(fh.read(), b"\xff\xd8\xff\xe0fake-jpeg")
+        doc = self.client.get("/api/layout").get_json()
+        self.assertEqual(doc["background"], "layout-background.jpg")
+        got = self.client.get("/api/layout/background")
+        self.assertEqual(got.status_code, 200)
+        self.assertEqual(got.data, b"\xff\xd8\xff\xe0fake-jpeg")
+        self.assertIn("image/jpeg", got.content_type)
+
+    def test_upload_rejects_wrong_extension_and_missing_file(self):
+        resp = self._upload(name="house.txt", payload=b"not an image")
+        self.assertEqual(resp.status_code, 400)
+        resp = self.client.post("/api/layout/background",
+                                data={}, content_type="multipart/form-data")
+        self.assertEqual(resp.status_code, 400)
+
+    def test_delete_clears_background(self):
+        self.assertEqual(self._upload().status_code, 200)
+        resp = self.client.delete("/api/layout/background")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIsNone(
+            self.client.get("/api/layout").get_json()["background"])
+        self.assertEqual(
+            self.client.get("/api/layout/background").status_code, 404)
+        self.assertFalse(os.path.exists(
+            os.path.join(self._tmp.name, "layout-background.jpg")))
 
 
 if __name__ == "__main__":

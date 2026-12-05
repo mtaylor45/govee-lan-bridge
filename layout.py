@@ -10,7 +10,8 @@ A layout is a versioned JSON document in ``data/layout.json``::
                   "shape": {"type": "rect", "x": 0, "y": 0,
                             "w": 40, "h": 60}}],
      "lights": {"<dev_id>": {"x": 12.5, "y": 30.0,
-                             "zone_id": "<zone id>" | null}}}
+                             "zone_id": "<zone id>" | null}},
+     "background": "layout-background.jpg" | null}
 
 Coordinates are 0-100 normalised on both axes. The outline is the
 house footprint (a rectangle, or a polygon for an L-shaped house);
@@ -19,6 +20,14 @@ each region is a patch of that footprint tied to one zone (a region's
 A light placed inside a region joins that region's zone; placed
 outside every region it is unzoned but NOT deleted — it stays in
 ``lights`` with ``zone_id`` null.
+
+``background`` is an optional photo of the house, uploaded from the
+Layout tab and stored next to this file as
+``layout-background.<ext>`` (``.jpg`` / ``.png`` / ``.webp``). The UI
+draws it stretched across the canvas behind the outline, regions
+and lights, so regions can be drawn over the real house. It is a
+plain filename only — never a path — and ``None`` when no photo
+is set.
 
 Validation lives in :func:`validate_layout`; storage in
 :class:`LayoutStore` (one atomic file, same tmp + ``os.replace``
@@ -56,7 +65,8 @@ def default_layout():
     return {"version": CURRENT_VERSION,
             "outline": dict(DEFAULT_OUTLINE),
             "regions": [],
-            "lights": {}}
+            "lights": {},
+            "background": None}
 
 
 def _is_number(v):
@@ -143,6 +153,17 @@ def validate_layout(data):
         clean_outline = {"type": "polygon", "points": points}
     else:
         return None, "outline.type must be 'rectangle' or 'polygon'"
+    background = data.get("background")
+    if background is not None:
+        if not isinstance(background, str) or not background.strip():
+            return None, "background must be a filename string or null"
+        background = background.strip()
+        if "/" in background or "\\" in background or \
+                background in (".", "..") or background.startswith("."):
+            return None, "background must be a plain filename"
+        if os.path.splitext(background)[1].lower() not in \
+                (".jpg", ".jpeg", ".png", ".webp"):
+            return None, "background must be a .jpg, .png or .webp file"
     regions_in = data.get("regions", [])
     if regions_in is None:
         regions_in = []
@@ -200,7 +221,8 @@ def validate_layout(data):
             else None,
         }
     return {"version": CURRENT_VERSION, "outline": clean_outline,
-            "regions": regions, "lights": lights}, None
+            "regions": regions, "lights": lights,
+            "background": background}, None
 
 
 # ---------------------------------------------------------------------------
