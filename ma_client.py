@@ -74,7 +74,8 @@ def _norm_track(item, player, elapsed_s):
         "duration_ms": (item.get("duration") or 0) * 1000
         if item.get("duration") else None,
         "progress_ms": int(elapsed_s * 1000) if elapsed_s is not None else None,
-        "is_playing": (player or {}).get("state") == "playing",
+        "is_playing": ((player or {}).get("playback_state")
+                       or (player or {}).get("state")) == "playing",
         "player_id": (player or {}).get("player_id"),
         "player_name": (player or {}).get("name"),
         "volume": (player or {}).get("volume_level"),
@@ -226,6 +227,16 @@ class MusicAssistantClient:
             res = self._send_command("auth", {"token": self.token},
                                      timeout=10)
         except Exception as e:  # noqa: BLE001
+            if ("unknown command" in str(e).lower()
+                    or "invalid command" in str(e).lower()):
+                # Older MA without the auth command: proceed unauthenticated.
+                with self._lock:
+                    self._authenticated = True
+                    self._error = ("auth command unsupported; "
+                                   "continuing unauthenticated")
+                self._auth_tried = True
+                self._refresh_state()
+                return
             with self._lock:
                 self._error = "auth failed: %s" % e
             return
@@ -260,8 +271,24 @@ class MusicAssistantClient:
         mid = msg.get("message_id")
         if mid is not None and mid in self._pending:
             with self._cond:
-                self._pending[mid]["result"] = msg.get("result", msg)
-                self._pending[mid]["event"].set()
+                slot = self._pending[mid]
+                chunk = msg.get("result", msg)
+                if msg.get("partial"):
+                    # Large listings (e.g. hundreds of playlists) arrive
+                    # in 500-item batches sharing this message_id; hold
+                    # the event until the final batch lands.
+                    prev = slot.get("result")
+                    if isinstance(prev, list) and isinstance(chunk, list):
+                        slot["result"] = prev + chunk
+                    elif prev is None:
+                        slot["result"] = chunk
+                    return
+                prev = slot.get("result")
+                if isinstance(prev, list) and isinstance(chunk, list):
+                    slot["result"] = prev + chunk
+                else:
+                    slot["result"] = chunk
+                slot["event"].set()
             return
         if "event" in msg:
             # Push event (player_updated, queue_updated, ...): state may
@@ -298,8 +325,21 @@ class MusicAssistantClient:
                 self._pending.pop(mid, None)
             raise TimeoutError("no reply to %s" % command)
         with self._cond:
-            result = self._pending.pop(mid, None)
+            slot = self._pending.pop(mid, None)
+        # The slot is {"event": ..., "result": <reply payload>}; the
+        # payload is the reply's "result" value, or the whole message
+        # for an error frame (which has no "result" key).
+        result = slot.get("result") if isinstance(slot, dict) else slot
         if isinstance(result, dict):
+            if "error_code" in result:
+                # MA error frame, e.g. {"error_code": 22, "details":
+                # "Unknown command ..."} — fail loudly. The old code
+                # returned the error dict as a result, so a bad command
+                # silently emptied the playlists/players/queues cache.
+                raise RuntimeError(
+                    "MA command %s failed (error %s): %s" % (
+                        command, result.get("error_code"),
+                        result.get("details") or result.get("error")))
             return result.get("result", result)
         return result
 
@@ -314,7 +354,13 @@ class MusicAssistantClient:
         except Exception:
             queues = []
         try:
-            playlists = self._send_command("playlists/all", timeout=10)
+            # MA 2.x has no "playlists/all" — the listing lives at
+            # music/playlists/library_items (verified against MA 2.10).
+            # limit 1000 covers a large library; results over 500 items
+            # arrive in partial batches (accumulated in _on_message).
+            playlists = self._send_command(
+                "music/playlists/library_items", {"limit": 1000},
+                timeout=15)
         except Exception:
             playlists = []
         with self._lock:
@@ -355,7 +401,7 @@ class MusicAssistantClient:
                 out.append({
                     "player_id": p.get("player_id"),
                     "name": p.get("name"),
-                    "state": p.get("state"),
+                    "state": p.get("playback_state") or p.get("state"),
                     "volume_level": p.get("volume_level"),
                     "powered": p.get("powered"),
                     "available": p.get("available", True),
@@ -388,17 +434,46 @@ class MusicAssistantClient:
             elapsed = player.get("elapsed_time")
         return elapsed
 
+    @staticmethod
+    def _player_state(player):
+        """Playback state, tolerating MA's field renames across releases.
+
+        2.10-era servers report ``playback_state`` on the player (and
+        ``state`` on the queue); older ones report ``state`` on both.
+        """
+        return ((player or {}).get("playback_state")
+                or (player or {}).get("state"))
+
     def _current_item_for(self, player):
+        """Current media item for a player, as a plain media-item dict.
+
+        Prefers the queue's ``current_item`` (a QueueItem wrapping the
+        track in ``media_item``). Falls back to the player's own
+        ``current_item`` (older servers) or ``current_media``
+        (2.10-era PlayerMedia). Never indexes ``queue["items"]``: on
+        2.10-era servers that field is a count (int), not a list, so
+        ``len(items)`` raised and now_playing() always returned None.
+        """
         pid = player.get("player_id")
-        item = player.get("current_item")
-        if item:
-            return item
         with self._lock:
             q = self._queues.get(pid) or {}
-        idx = q.get("current_index")
-        items = q.get("items") or []
-        if idx is not None and 0 <= idx < len(items):
-            return items[idx]
+        queue_item = q.get("current_item")
+        if isinstance(queue_item, dict):
+            media = queue_item.get("media_item")
+            if isinstance(media, dict):
+                item = dict(media)
+                item.setdefault("name", queue_item.get("name"))
+                item.setdefault("duration", queue_item.get("duration"))
+                return item
+            return queue_item
+        item = player.get("current_item")
+        if isinstance(item, dict):
+            return item
+        media = player.get("current_media")
+        if isinstance(media, dict):
+            item = dict(media)
+            item.setdefault("name", media.get("title"))
+            return item
         return None
 
     def now_playing(self, player_id=None):
@@ -420,10 +495,21 @@ class MusicAssistantClient:
                            if p.get("player_id") == player_id), None)
         if target is None:
             target = next((p for p in players
-                           if p.get("state") == "playing"), None)
+                           if self._player_state(p) == "playing"), None)
+        if target is None:
+            # The queue carries its own state; a player whose queue is
+            # playing counts even if the player snapshot lags behind.
+            with self._lock:
+                queues = dict(self._queues)
+            target = next(
+                (p for p in players
+                 if (queues.get(p.get("player_id")) or {}).get("state")
+                 == "playing"),
+                None)
         if target is None:
             target = next((p for p in players
-                           if p.get("current_item")), None)
+                           if p.get("current_item")
+                           or p.get("current_media")), None)
         if target is None:
             return None
         item = self._current_item_for(target)

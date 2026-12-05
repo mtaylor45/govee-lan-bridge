@@ -4,6 +4,27 @@ All notable changes to the Govee LAN Bridge, newest first. Dates are
 when the work landed. The project is Docker-only; upgrade with
 `git pull` + `docker compose up --build -d` (see README).
 
+## 1.1.3 — 2026-12-05 (Music Assistant playlists + now-playing)
+
+- The preset Playlist dropdown stayed empty although MA lists hundreds
+  of playlists: the client asked for ``playlists/all``, which is not a
+  real MA 2.x command — the listing lives at
+  ``music/playlists/library_items`` (verified against MA 2.10). MA
+  answered with an error frame, which the client swallowed silently
+  (it returned the error dict as a result), leaving an empty list.
+  The client now uses ``music/playlists/library_items`` (limit 1000),
+  accumulates MA's 500-item partial batches, and raises loudly on
+  error frames instead of silently emptying a cache.
+- Auto-DJ failed with "no track playing" while music was playing
+  through MA: now_playing() read ``player["state"]`` (2.10-era servers
+  report ``playback_state``) and indexed ``queue["items"]`` as a list
+  (on 2.10-era servers it is a count, so ``len()`` raised and the
+  lookup always returned None). It now reads the queue's
+  ``current_item`` (unwrapping the track from ``media_item``), falls
+  back to the player's ``current_item``/``current_media``, and accepts
+  both ``playback_state`` and ``state``.
+- 6 new tests; 527 tests passing.
+
 ## 1.1.2 — 2026-12-05 (Music Assistant auth handshake)
 
 - The MA client sent its `auth` command immediately on connect, before
