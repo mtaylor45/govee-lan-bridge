@@ -607,6 +607,60 @@ engine = SceneEngine(send_color)
 effects = EffectEngine(send_color)
 
 
+def _manual_devices_path():
+    """Manual-device file, resolved from DATA_DIR at call time."""
+    return os.path.join(DATA_DIR, "manual_devices.json")
+
+
+def _manual_devices():
+    """Manually-added devices (model 'manual'), as saved records."""
+    with devices_lock:
+        return [{"ip": d["ip"], "name": d.get("name", d["ip"])}
+                for d in devices.values() if d.get("model") == "manual"]
+
+
+def _save_manual_devices():
+    """Persist manually-added devices (atomic write, same as the stores)."""
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = _manual_devices_path() + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(_manual_devices(), f, indent=2)
+    os.replace(tmp, _manual_devices_path())
+
+
+def _load_manual_devices():
+    """Restore manually-added devices saved by _save_manual_devices.
+
+    Each saved IP is probed (unicast, so it works across the VLANs
+    multicast cannot reach) and merged into the devices dict. A light
+    that is off or unreachable is still restored — it shows up
+    reachable on the next probe — so a restart never drops a manual
+    add. Returns the restored device dicts.
+    """
+    try:
+        with open(_manual_devices_path()) as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(saved, list):
+        return []
+    restored = []
+    for entry in saved:
+        if not isinstance(entry, dict):
+            continue
+        ip = (entry.get("ip") or "").strip()
+        if not ip:
+            continue
+        name = entry.get("name") or ip
+        resp = udp_send(ip, cmd_status(), timeout=1.5)
+        dev = {"id": ip, "ip": ip, "model": "manual", "name": name,
+               "reachable": resp is not None}
+        with devices_lock:
+            devices[ip] = dev
+        restored.append(dev)
+    return restored
+
+
 def refresh_devices():
     found = discover()
     with devices_lock:
@@ -673,6 +727,7 @@ def api_add_manual():
         devices[dev_id] = {"id": dev_id, "ip": ip,
                            "model": "manual", "name": name,
                            "reachable": resp is not None}
+    _save_manual_devices()
     return jsonify(devices[dev_id])
 
 
@@ -3116,11 +3171,14 @@ def api_show_state_set():
 
 if __name__ == "__main__":
     print("Scanning LAN for Govee devices...")
-    found = refresh_devices()
-    print(f"Found {len(found)} device(s):")
-    for d in found:
+    refresh_devices()
+    manual = _load_manual_devices()
+    if manual:
+        print(f"Restored {len(manual)} manually-added device(s).")
+    print(f"Found {len(devices)} device(s):")
+    for d in devices.values():
         print(f"  - {d['name']} ({d['model']}) at {d['ip']}")
-    if not found:
+    if not devices:
         print("  (none — enable LAN Control in the Govee Home app, then POST /api/devices/rescan)")
     # Music Assistant: no-op unless MA_URL + MA_TOKEN are set; the
     # client reconnects in the background and never blocks startup.

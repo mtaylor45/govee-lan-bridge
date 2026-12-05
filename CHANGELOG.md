@@ -4,6 +4,16 @@ All notable changes to the Govee LAN Bridge, newest first. Dates are
 when the work landed. The project is Docker-only; upgrade with
 `git pull` + `docker compose up --build -d` (see README).
 
+## 1.1.1 — 2026-12-05 (Manually-added devices survive restarts)
+
+- Manually-added lights (`POST /api/devices/add`, the fallback when
+  multicast discovery cannot reach a subnet) are now persisted to
+  `data/manual_devices.json` and restored on startup — each saved IP
+  is re-probed (unicast, so it works across VLANs) and merged back
+  in. Previously a restart dropped every manual add, since only the
+  multicast scan ran at startup.
+- 3 new tests; 519 tests passing.
+
 ## 1.1.0 — 2026-12-05 (Layout background photo)
 
 - Layout background photo: upload a picture of the house from the

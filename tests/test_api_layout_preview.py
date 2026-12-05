@@ -12,6 +12,7 @@ Run from the project root:  python3 -m unittest discover -s tests -v
 """
 
 import io
+import json
 import os
 import sys
 import tempfile
@@ -420,6 +421,41 @@ class LayoutBackgroundApiTestCase(LayoutApiTestCase):
             self.client.get("/api/layout/background").status_code, 404)
         self.assertFalse(os.path.exists(
             os.path.join(self._tmp.name, "layout-background.jpg")))
+
+
+class ManualDevicesApiTestCase(LayoutApiTestCase):
+    # -- manually-added devices persist across restarts -----------
+    def test_manual_add_writes_file(self):
+        bridge.udp_send = lambda *a, **k: None
+        resp = self.client.post("/api/devices/add",
+                                json={"ip": "192.168.10.21",
+                                      "name": "Porch"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(resp.get_json()["model"], "manual")
+        path = os.path.join(self._tmp.name, "manual_devices.json")
+        self.assertTrue(os.path.isfile(path))
+        with open(path) as fh:
+            saved = json.load(fh)
+        self.assertEqual(saved, [{"ip": "192.168.10.21",
+                                  "name": "Porch"}])
+
+    def test_manual_devices_reload(self):
+        bridge.udp_send = lambda *a, **k: None
+        with open(os.path.join(self._tmp.name, "manual_devices.json"),
+                  "w") as fh:
+            json.dump([{"ip": "192.168.10.21", "name": "Porch"},
+                       {"ip": "192.168.10.22", "name": "Yard"}], fh)
+        bridge.devices.clear()
+        restored = bridge._load_manual_devices()
+        self.assertEqual(len(restored), 2)
+        self.assertIn("192.168.10.21", bridge.devices)
+        self.assertEqual(bridge.devices["192.168.10.21"]["name"], "Porch")
+        self.assertEqual(bridge.devices["192.168.10.22"]["model"], "manual")
+
+    def test_manual_devices_reload_missing_file_is_empty(self):
+        bridge.devices.clear()
+        self.assertEqual(bridge._load_manual_devices(), [])
+        self.assertEqual(bridge.devices, {})
 
 
 if __name__ == "__main__":

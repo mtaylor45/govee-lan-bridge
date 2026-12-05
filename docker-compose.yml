@@ -44,7 +44,7 @@ services:
     # The image is published to GHCR (ghcr.io/mtaylor45/govee-lan-bridge)
     # so the stack pulls it instead of building — build the image on
     # compute-node-01 and push it whenever the code changes.
-    image: ghcr.io/mtaylor45/govee-lan-bridge:1.1.0
+    image: ghcr.io/mtaylor45/govee-lan-bridge:1.1.1
     network_mode: host
     restart: unless-stopped
     volumes:
