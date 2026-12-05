@@ -25,9 +25,11 @@ COPY requirements.txt .
 # requires numpy at build time. pip's build isolation would install
 # numpy 2 into the build env, whose headers break aubio's ufuncs.c
 # (const npy_intp* signature). So install numpy 1.x first, then build
-# the rest against it without isolation. Verified 5 Dec 2026: this
-# exact sequence builds aubio 0.4.9 cleanly on Python 3.12.
-RUN pip install --no-cache-dir "numpy>=1.26,<2" \
+# the rest against it without isolation. --no-build-isolation needs
+# the build backend present in the image, so setuptools + wheel ride
+# along with the numpy install. Verified 5 Dec 2026: this exact
+# sequence builds aubio 0.4.9 cleanly on Python 3.12.
+RUN pip install --no-cache-dir "numpy>=1.26,<2" setuptools wheel \
     && pip install --no-cache-dir --no-build-isolation -r requirements.txt
 
 COPY bridge.py ma_client.py music_sync.py presets.py version.py \
