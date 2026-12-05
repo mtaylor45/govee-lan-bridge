@@ -41,8 +41,10 @@ services:
     # NOTE: `pull_policy: build` was tried and REVERTED — the compose
     # version parsing this file rejects it ("Additional property
     # pull_policy is not allowed"), so it predates pull_policy support.
-    # The pull failure below needs a different fix (see deploy notes).
-    image: govee-lan-bridge:latest
+    # The image is published to GHCR (ghcr.io/mtaylor45/govee-lan-bridge)
+    # so the stack pulls it instead of building — build the image on
+    # compute-node-01 and push it whenever the code changes.
+    image: ghcr.io/mtaylor45/govee-lan-bridge:1.0.0
     network_mode: host
     restart: unless-stopped
     volumes:
