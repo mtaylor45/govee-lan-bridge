@@ -1,4 +1,8 @@
 flask>=3.0
 websocket-client>=1.0
-numpy>=1.26
+# Pinned below 2: aubio 0.4.9 cannot compile against NumPy 2.x —
+# NumPy 2 changed the ufunc loop signature to const npy_intp*, and
+# aubio's ufuncs.c fails with -Wincompatible-pointer-types. numpy
+# 1.26.4 has a cp312 wheel. Revisit when aubio ships a NumPy 2 fix.
+numpy>=1.26,<2
 aubio>=0.4.9
