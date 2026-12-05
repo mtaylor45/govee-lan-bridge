@@ -174,9 +174,11 @@ class MaClientPlaylistsTestCase(unittest.TestCase):
         ma_client.SERVER_INFO_WAIT_S = self._orig_wait
         FakeMAApp.instances.clear()
 
-    def _start_client(self):
-        self.client = ma_client.MusicAssistantClient(
-            url="ws://127.0.0.1:8095/ws", token="test-token")
+    def _start_client(self, music_root=None):
+        kwargs = dict(url="ws://127.0.0.1:8095/ws", token="test-token")
+        if music_root is not None:
+            kwargs["music_root"] = music_root
+        self.client = ma_client.MusicAssistantClient(**kwargs)
         self.client.start()
         self.assertTrue(_wait_until(
             lambda: len(FakeMAApp.instances) > 0))
@@ -274,6 +276,84 @@ class MaClientPlaylistsTestCase(unittest.TestCase):
             lambda: len(self.client.playlists()) == 2))
         names = [p["name"] for p in self.client.playlists()]
         self.assertEqual(names, ["Christmas", "Chill"])
+
+    # -- local-file mapping (v1.1.6): an MA filesystem track carries
+    # its library-relative path as item_id; the bridge maps it to a
+    # file under MUSIC_ROOT so the beat clock can analyse it. ---
+
+    def _local_queue(self, media):
+        return {
+            "queue_id": "test_player",
+            "items": 1,
+            "current_index": 0,
+            "elapsed_time": 12.5,
+            "state": "playing",
+            "current_item": {
+                "queue_item_id": "qi1",
+                "name": media.get("name"),
+                "duration": media.get("duration"),
+                "media_item": dict(media),
+            },
+        }
+
+    def test_now_playing_local_file_has_local_path(self):
+        media = {
+            "uri": "filesystem://track/Pentatonix/Christmas/"
+                   "01 - Hark.flac",
+            "item_id": "Pentatonix/Christmas/01 - Hark.flac",
+            "name": "Hark! The Herald Angels Sing",
+            "artists": [{"name": "Pentatonix"}],
+            "album": {"name": "Christmas"},
+            "duration": 210,
+            "provider": "filesystem",
+        }
+        FakeMAApp.queues = [self._local_queue(media)]
+        self._start_client(music_root="/music")
+        self.assertTrue(_wait_until(
+            lambda: self.client.now_playing() is not None))
+        track = self.client.now_playing()
+        self.assertEqual(
+            track["local_path"],
+            "/music/Pentatonix/Christmas/01 - Hark.flac")
+        self.assertEqual(track["provider"], "filesystem")
+
+    def test_now_playing_local_path_from_uri_when_no_item_id(self):
+        media = {
+            "uri": "filesystem://track/Bach/Brandenburg%203.mp3",
+            "name": "Brandenburg 3",
+            "duration": 300,
+            "provider": "filesystem",
+        }
+        FakeMAApp.queues = [self._local_queue(media)]
+        self._start_client(music_root="/music")
+        self.assertTrue(_wait_until(
+            lambda: self.client.now_playing() is not None))
+        track = self.client.now_playing()
+        self.assertEqual(track["local_path"],
+                         "/music/Bach/Brandenburg 3.mp3")
+
+    def test_now_playing_spotify_has_no_local_path(self):
+        self._start_client(music_root="/music")
+        self.assertTrue(_wait_until(
+            lambda: self.client.now_playing() is not None))
+        track = self.client.now_playing()
+        self.assertEqual(track["provider"], "spotify")
+        self.assertIsNone(track["local_path"])
+
+    def test_now_playing_local_path_rejects_traversal(self):
+        media = {
+            "uri": "filesystem://track/../secret.mp3",
+            "item_id": "../secret.mp3",
+            "name": "Sneaky",
+            "duration": 60,
+            "provider": "filesystem",
+        }
+        FakeMAApp.queues = [self._local_queue(media)]
+        self._start_client(music_root="/music")
+        self.assertTrue(_wait_until(
+            lambda: self.client.now_playing() is not None))
+        track = self.client.now_playing()
+        self.assertIsNone(track["local_path"])
 
 
 if __name__ == "__main__":

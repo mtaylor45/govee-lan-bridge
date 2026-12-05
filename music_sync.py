@@ -96,6 +96,7 @@ class MusicSyncEngine:
         self._good_frames = 0       # consecutive frames well in budget
         self._last_track_id = None
         self._last_progress_sync = 0.0
+        self._analysis_pending_for = None  # track_id being analysed
         self._buildup_start_beat = None
         self._buildup_palette_idx = 0
         self._transition = None     # Crossfade in progress, or None
@@ -125,6 +126,7 @@ class MusicSyncEngine:
             self._good_frames = 0
             self._last_track_id = None
             self._last_progress_sync = 0.0
+            self._analysis_pending_for = None
             self._buildup_start_beat = None
             self._buildup_palette_idx = 0
             self._thread = threading.Thread(target=self._run, daemon=True)
@@ -336,6 +338,7 @@ class MusicSyncEngine:
         tid = track.get("track_id") or track.get("uri")
         if tid != self._last_track_id:
             self._last_track_id = tid
+            self._maybe_analyze_in_background(track)
             self._clock.set_track(track,
                                   bpm_override=self._params.get("bpm_override"))
             self._last_progress_sync = now
@@ -344,6 +347,54 @@ class MusicSyncEngine:
             self._clock.update_progress(track.get("progress_ms"),
                                         track.get("is_playing"))
             self._last_progress_sync = now
+
+    def _maybe_analyze_in_background(self, track):
+        """Warm the analysis cache for a local track without blocking
+        the frame loop.
+
+        aubio analysis of a whole file takes seconds, so it never runs
+        on the frame thread: on a cache miss this spawns a daemon
+        thread, and when the analysis lands it re-sets the clock for
+        the same track (now cached, so the lock engages mid-track).
+        Until then the clock runs on the BPM fallback, exactly as
+        before. Only one background analysis runs at a time.
+        """
+        from audio.beatclock import analyze_file, cached_analysis
+        local_path = (track or {}).get("local_path")
+        if not local_path:
+            return
+        if cached_analysis(local_path, self._clock.analysis_dir):
+            return
+        tid = track.get("track_id") or track.get("uri")
+        if tid and tid == self._analysis_pending_for:
+            return
+        self._analysis_pending_for = tid
+        bpm_override = self._params.get("bpm_override")
+        analysis_dir = self._clock.analysis_dir
+
+        def _run():
+            try:
+                analyze_file(local_path, analysis_dir)
+            except Exception:
+                pass
+            finally:
+                if self._analysis_pending_for == tid:
+                    self._analysis_pending_for = None
+            if not self._running or self._last_track_id != tid:
+                return
+            try:
+                fresh = self._track_provider() \
+                    if self._track_provider else None
+            except Exception:
+                fresh = None
+            if fresh and (fresh.get("track_id") or fresh.get("uri")) == tid:
+                try:
+                    self._clock.set_track(
+                        fresh, bpm_override=bpm_override, force=True)
+                except Exception:
+                    pass
+
+        threading.Thread(target=_run, daemon=True).start()
 
     # ------------------------------------------------------------------
     # frames

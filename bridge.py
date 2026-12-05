@@ -2499,11 +2499,15 @@ def api_music_sync_auto():
         return jsonify({"error": "no track playing and no bpm/duration "
                                  "fallback given"}), 503
     # Analysis when the track is a local file; else BPM/duration plan.
+    # Cache only: a full aubio analysis would block the request for
+    # seconds. The engine warms the cache in the background once the
+    # show starts, so the next track (or a re-start) plans from real
+    # analysis; this run plans from the BPM.
     analysis = None
     local_path = (track or {}).get("local_path")
     if local_path:
-        from audio.beatclock import analyze_file
-        analysis, _err = analyze_file(
+        from audio.beatclock import cached_analysis
+        analysis = cached_analysis(
             local_path, os.path.join(DATA_DIR, "analysis"))
     if track is not None:
         plan = plan_for_track(track, analysis=analysis,

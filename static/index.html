@@ -831,6 +831,9 @@
       <label style="font-size:13px"><input type="checkbox" id="autodj-strobe"> Allow strobe in auto-DJ (opt-in; capped at 4 Hz, 8 Hz hard)</label></div>
     <div class="row"><label for="autodj-bpm">BPM (optional)</label>
       <input type="number" id="autodj-bpm" min="40" max="240" step="1" placeholder="Auto — 120 when unknown"></div>
+    <div class="row"><label>Library scan</label>
+      <span><button class="btn" onclick="scanLibrary()" id="scan-library-btn">Scan local library</button>
+      <span id="scan-library-status" style="font-size:13px;color:var(--muted)"> Analyses your local files once, so beat lock is instant afterwards.</span></span></div>
     <div class="toolbar">
       <button class="btn" id="autodj-start-btn" onclick="startAutoDJ()">▶ Start auto-DJ</button>
       <button class="btn" onclick="stopAutoDJ()">■ Stop auto-DJ</button>
@@ -871,7 +874,7 @@
   <button id="np-stop" onclick="stopScene()">■ Stop</button>
 </div>
 
-<footer>Govee LAN Bridge · <span id="app-version">v1.1.5</span> · scenes run on the bridge — safe to close this tab</footer>
+<footer>Govee LAN Bridge · <span id="app-version">v1.1.6</span> · scenes run on the bridge — safe to close this tab</footer>
 
 <script>
 const PRESETS = ["#ff0000","#ff7f00","#ffff00","#00ff00","#00ffff","#0000ff","#8b00ff","#ff00ff","#ffffff","#ffb46b"];
@@ -2688,6 +2691,33 @@ async function stopAutoDJ(){
   try { await api("/api/music-sync/stop", {method: "POST"}); } catch(e){}
   autodjActive = false;
   pollAutoDJ();
+}
+let scanLibraryTimer = null;
+async function scanLibrary(){
+  const btn = $("scan-library-btn"), st = $("scan-library-status");
+  btn.disabled = true; st.textContent = "Starting scan…";
+  try{
+    const r = await api("/api/music/scan",{method:"POST",body:JSON.stringify({root:"/music"})});
+    st.textContent = r.status === "already running"
+      ? "Scan already running…"
+      : "Scan started — analysing your local files once, so beat lock is instant afterwards.";
+    pollScanStatus();
+  }catch(e){ st.textContent = "Scan failed: "+seqErrMsg(e); btn.disabled = false; }
+}
+async function pollScanStatus(){
+  if(scanLibraryTimer) clearTimeout(scanLibraryTimer);
+  try{
+    const s = await api("/api/music/scan");
+    const st = $("scan-library-status");
+    if(s.running){
+      st.textContent = "Scanning… " + (s.analysed||0) + " analysed, " + (s.skipped||0) + " already cached.";
+      scanLibraryTimer = setTimeout(pollScanStatus, 2000);
+    } else {
+      st.textContent = "Scan done: " + (s.analysed||0) + " analysed, " + (s.skipped||0) + " already cached"
+        + ((s.errors && s.errors.length) ? " — " + s.errors.length + " errors." : ".");
+      $("scan-library-btn").disabled = false;
+    }
+  }catch(e){ $("scan-library-btn").disabled = false; }
 }
 async function pollAutoDJ(){
   let st;

@@ -50,11 +50,19 @@ services:
     volumes:
       # See the MA_DATA_DIR note above — GOVEE_DATA_DIR is the same idea.
       - ${GOVEE_DATA_DIR:-./data}:/app/data
+      # Local music library (read-only, same host dir MA mounts at
+      # /music): the bridge analyses local files with aubio for real
+      # beat lock. Without this mount, local tracks have no file to
+      # analyse and fall back to the BPM guess.
+      - ${MUSIC_DIR:-/mnt/user/music}:/music:ro
     environment:
       # Music Assistant (required for music sync + presets):
       # MA_URL is the websocket endpoint; MA_TOKEN is a long-lived
       # token from Music Assistant Settings -> Security.
       - MA_URL=ws://127.0.0.1:8095/ws
+      # Library root inside this container — must match the /music
+      # mount above (MA mounts the same host dir at /music).
+      - MUSIC_ROOT=/music
       # MA_TOKEN=your-long-lived-token
       # Plex (backup source, only used if you add Plex as a provider
       # in Music Assistant or play Plexamp directly):

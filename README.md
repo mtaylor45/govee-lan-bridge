@@ -1,4 +1,4 @@
-# Govee LAN Bridge — v1.1.5
+# Govee LAN Bridge — v1.1.6
 
 A Philips Hue-style web controller for Govee lights, driven over the
 **Govee LAN API** (local UDP — no cloud round-trip, no rate limits,
@@ -223,7 +223,7 @@ is covered by the deployment steps above. If the UI looks stale
 after an upgrade, hard-refresh the page — the service worker caches
 the app shell and picks the new version up on the next load. The
 running version is in the UI footer and in `GET /api/status`
-(`"version"`, currently `1.1.5`).
+(`"version"`, currently `1.1.6`).
 
 ## Docs
 
@@ -326,7 +326,13 @@ audio-analysis API to new apps in November 2024).
 - **Local files** get the full treatment: each file is analysed once
   with `aubio` (tempo + beat grid + energy curve) and cached in
   `data/analysis/` — trigger it from the UI or
-  `POST /api/music/scan {"root": "/music"}`.
+  `POST /api/music/scan {"root": "/music"}`. The bridge finds the
+  file from the MA track itself (filesystem tracks carry their
+  library-relative path), so playback through MA locks to the real
+  beat grid; a first play of an unscanned file analyses in the
+  background and locks mid-track. The bridge mounts the library
+  read-only at `/music` (compose: `MUSIC_ROOT=/music`) — without
+  that mount there is no file to analyse.
 - **Streams** (Spotify, Plexamp) use a BPM fallback: a free-running
   beat clock from track metadata, re-synced on elapsed-time reports.
   True live beat detection for streams is available via the **live
@@ -672,7 +678,7 @@ Full troubleshooting guide: [docs/site/troubleshooting.html](docs/site/troublesh
 .
 ├── bridge.py            # Flask app: HTTP <-> Govee LAN, scene/effect/
 │                        # music-sync engines, rooms/zones, presets, Spotify
-├── version.py           # VERSION = "1.1.5" (in GET /api/status + UI footer)
+├── version.py           # VERSION = "1.1.6" (in GET /api/status + UI footer)
 ├── patterns.py          # 17 patterns: scene + music-sync + Sprint 2 set
 ├── sequences.py         # SequencesStore (data/sequences/<id>.json)
 ├── sequence_engine.py   # SequenceEngine: timeline playback

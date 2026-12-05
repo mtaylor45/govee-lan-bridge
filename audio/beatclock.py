@@ -72,6 +72,27 @@ def analysis_cache_key(path):
     return hashlib.sha1(raw.encode()).hexdigest()
 
 
+def cached_analysis(path, analysis_dir):
+    """Cached analysis for ``path`` without analysing: the dict, or
+    None when nothing usable is cached. Never touches aubio, so it
+    is safe to call from the frame loop. A cached entry must carry
+    a beat grid to count — an entry without ``beats`` is treated as
+    a miss (a failed analysis must not lock the clock to nothing).
+    """
+    if not path or not os.path.isfile(path):
+        return None
+    cache_path = os.path.join(
+        analysis_dir, analysis_cache_key(path) + ".json")
+    if not os.path.exists(cache_path):
+        return None
+    try:
+        with open(cache_path) as f:
+            data = json.load(f)
+    except Exception:
+        return None
+    return data if isinstance(data, dict) and data.get("beats") else None
+
+
 def analyze_file(path, analysis_dir):
     """Analyse one local audio file with aubio.
 
@@ -86,14 +107,9 @@ def analyze_file(path, analysis_dir):
     if not os.path.isfile(path):
         return None, "file not found: %s" % path
     os.makedirs(analysis_dir, exist_ok=True)
-    cache_path = os.path.join(analysis_dir,
-                              analysis_cache_key(path) + ".json")
-    if os.path.exists(cache_path):
-        try:
-            with open(cache_path) as f:
-                return json.load(f), None
-        except Exception:
-            pass  # corrupt cache: re-analyse
+    cached = cached_analysis(path, analysis_dir)
+    if cached is not None:
+        return cached, None
     try:
         samplerate = 44100
         hop = 512
@@ -257,20 +273,29 @@ class BeatClock:
 
     # -- track setup ---------------------------------------------------------
 
-    def set_track(self, track, bpm_override=None):
+    def set_track(self, track, bpm_override=None, force=False):
         """Start (or re-start) the clock for a track dict from MA/Spotify.
 
         ``track`` needs ``track_id``, ``progress_ms`` and ``is_playing``;
         it may carry ``bpm`` in ``metadata`` and a ``local_path`` /
         ``uri`` for local files. Returns the source chosen.
+
+        Analysis is read from the cache only, never run inline:
+        aubio analysis of a whole file takes seconds and this runs on
+        the frame loop. The engine warms the cache in the background
+        on a miss (see music_sync.MusicSyncEngine) and re-sets the
+        track once it lands — ``force`` lets that re-set take effect
+        for the same track, which the same-track early return would
+        otherwise swallow.
         """
         if not track:
             self.clear()
             return None
         track_id = track.get("track_id") or track.get("uri")
         with self._lock:
-            if track_id and track_id == self._track_id and self._playing \
-                    == bool(track.get("is_playing")):
+            if (not force and track_id
+                    and track_id == self._track_id
+                    and self._playing == bool(track.get("is_playing"))):
                 return self._source  # same track, still going
             self._track_id = track_id
             self._playing = bool(track.get("is_playing"))
@@ -285,7 +310,7 @@ class BeatClock:
             analysis = None
             local_path = track.get("local_path")
             if local_path:
-                analysis, _err = analyze_file(local_path, self.analysis_dir)
+                analysis = cached_analysis(local_path, self.analysis_dir)
             if analysis and analysis.get("beats"):
                 self._source = "analysis"
                 self._bpm = analysis.get("bpm") or bpm

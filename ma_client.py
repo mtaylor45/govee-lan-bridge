@@ -30,9 +30,11 @@ must never crash because the music server is down.
 """
 
 import json
+import os
 import threading
 import time
 import uuid
+from urllib.parse import unquote
 
 try:
     import websocket  # websocket-client
@@ -47,7 +49,40 @@ except ImportError:  # pragma: no cover - degraded mode
 SERVER_INFO_WAIT_S = 5.0
 
 
-def _norm_track(item, player, elapsed_s):
+def _local_path_for(item, music_root=None):
+    """Local file path for an MA media item, or None.
+
+    MA filesystem tracks carry the library-relative path as
+    ``item_id``; the ``uri`` is ``filesystem://track/<relative path>``
+    (verified against MA 2.10's own tests, which call a filename
+    with slashes an item_id). Only provider ``filesystem`` maps to
+    a file — Spotify etc. never do: there is no audio to analyse.
+    ``music_root`` is the library root inside this container (env
+    MUSIC_ROOT, default ``/music``); it must be the same directory
+    MA mounts its filesystem base at, or the relative paths will
+    not resolve. ``..`` segments are rejected outright.
+    """
+    if not isinstance(item, dict):
+        return None
+    provider = item.get("provider")
+    uri = item.get("uri") or ""
+    if provider != "filesystem" \
+            and not uri.startswith("filesystem://track/"):
+        return None
+    rel = item.get("item_id")
+    if not rel and uri.startswith("filesystem://track/"):
+        rel = unquote(uri[len("filesystem://track/"):])
+    if not rel or not isinstance(rel, str):
+        return None
+    root = os.path.abspath(
+        music_root or os.environ.get("MUSIC_ROOT", "/music"))
+    cand = os.path.abspath(os.path.join(root, rel))
+    if cand != root and not cand.startswith(root + os.sep):
+        return None
+    return cand
+
+
+def _norm_track(item, player, elapsed_s, music_root=None):
     """Normalise an MA media item + player into the bridge's track shape."""
     if not item:
         return None
@@ -81,6 +116,9 @@ def _norm_track(item, player, elapsed_s):
         "volume": (player or {}).get("volume_level"),
         "provider": item.get("provider"),
         "uri": item.get("uri"),
+        # Local file for MA filesystem tracks (see _local_path_for);
+        # None for Spotify etc. The beat clock analyses this file.
+        "local_path": _local_path_for(item, music_root),
         # Raw MA metadata the beat clock may use (BPM tags etc.).
         "metadata": item.get("metadata") or {},
     }
@@ -89,9 +127,11 @@ def _norm_track(item, player, elapsed_s):
 class MusicAssistantClient:
     """Persistent websocket client to a Music Assistant server."""
 
-    def __init__(self, url="", token=""):
+    def __init__(self, url="", token="", music_root=None):
         self.url = (url or "").strip()
         self.token = (token or "").strip()
+        self.music_root = music_root or os.environ.get(
+            "MUSIC_ROOT", "/music")
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
         self._ws = None
@@ -515,7 +555,8 @@ class MusicAssistantClient:
         item = self._current_item_for(target)
         if not item:
             return None
-        return _norm_track(item, target, self._elapsed_for(target))
+        return _norm_track(item, target, self._elapsed_for(target),
+                           self.music_root)
 
     def play_media(self, player_id, uri, name=None):
         """Start a playlist/track URI on a player. Returns True on success.

@@ -63,6 +63,69 @@ class BeatClockLockTestCase(unittest.TestCase):
         self.assertEqual(self.clock.bpm, 128)
         self.assertFalse(self.clock.is_locked())
 
+    # -- cached analysis (v1.1.6): set_track reads the cache only;
+    # aubio never runs on the frame loop. ---
+
+    def _write_cache(self, path, bpm=132, beats=(0.5, 1.0, 1.5)):
+        from audio.beatclock import analysis_cache_key
+        key = analysis_cache_key(path)
+        data = {"path": path, "bpm": bpm, "beats": list(beats),
+                "energy": [], "duration": 10.0}
+        with open(os.path.join(self.tmp.name, key + ".json"), "w") as f:
+            import json
+            json.dump(data, f)
+        return data
+
+    def test_cached_analysis_miss_returns_none(self):
+        from audio.beatclock import cached_analysis
+        self.assertIsNone(
+            cached_analysis("/nonexistent/track.mp3", self.tmp.name))
+
+    def test_cached_analysis_hit(self):
+        from audio.beatclock import cached_analysis
+        path = os.path.join(self.tmp.name, "track.mp3")
+        with open(path, "wb") as f:
+            f.write(b"fake audio")
+        data = self._write_cache(path)
+        self.assertEqual(cached_analysis(path, self.tmp.name), data)
+
+    def test_set_track_uses_cached_analysis(self):
+        path = os.path.join(self.tmp.name, "track.mp3")
+        with open(path, "wb") as f:
+            f.write(b"fake audio")
+        self._write_cache(path, bpm=132)
+        source = self.clock.set_track(_track(local_path=path))
+        self.assertEqual(source, "analysis")
+        self.assertEqual(self.clock.bpm, 132)
+        self.assertTrue(self.clock.is_locked())
+
+    def test_set_track_local_path_without_cache_falls_back_to_bpm(self):
+        # No cache entry: no analysis is attempted inline (that would
+        # block the frame loop) — the clock falls back to the BPM.
+        path = os.path.join(self.tmp.name, "track.mp3")
+        with open(path, "wb") as f:
+            f.write(b"fake audio")
+        source = self.clock.set_track(_track(local_path=path),
+                                      bpm_override=128)
+        self.assertEqual(source, "bpm")
+        self.assertEqual(self.clock.bpm, 128)
+
+    def test_set_track_force_relocks_from_new_cache(self):
+        # The engine's background analysis re-sets the same track
+        # once the cache lands; without force the same-track early
+        # return would swallow it.
+        path = os.path.join(self.tmp.name, "track.mp3")
+        with open(path, "wb") as f:
+            f.write(b"fake audio")
+        track = _track(local_path=path)
+        self.assertEqual(self.clock.set_track(track, bpm_override=128),
+                         "bpm")
+        self._write_cache(path, bpm=132)
+        self.assertEqual(self.clock.set_track(track), "bpm")
+        self.assertEqual(
+            self.clock.set_track(track, force=True), "analysis")
+        self.assertEqual(self.clock.bpm, 132)
+
 
 if __name__ == "__main__":
     unittest.main()

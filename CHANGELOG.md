@@ -4,6 +4,27 @@ All notable changes to the Govee LAN Bridge, newest first. Dates are
 when the work landed. The project is Docker-only; upgrade with
 `git pull` + `docker compose up --build -d` (see README).
 
+## 1.1.6 — 2026-12-05 (local-file beat analysis: the MA mapping)
+
+- This is the fix the MA connection was for. Until now the bridge
+  could see what MA was playing but never the file, so no local
+  track was ever analysed and every beat lock was the 120 fallback.
+  The mapping, verified against MA 2.10's own source tests: an MA
+  filesystem track carries its library-relative path as ``item_id``
+  (``uri`` is ``filesystem://track/<relative path>``). The client
+  now maps that onto ``MUSIC_ROOT`` (default ``/music``, the
+  read-only mount the bridge shares with MA — added to the compose
+  file) and puts the file on the track as ``local_path``; only
+  ``filesystem`` tracks map, Spotify streams never do, and ``..``
+  paths are rejected. Two more pieces: the beat clock now reads
+  analysis from the cache only — aubio never runs on the frame
+  loop — and the engine analyses a cache miss in a background
+  thread and re-locks the clock mid-track once it lands (``force``
+  re-set, since the same-track early return would swallow it). The
+  Auto-DJ endpoint reads the cache only, so it never blocks the
+  request; a Scan Library button in the Auto-choreography section
+  pre-warms the whole library. 11 new tests; 547 tests passing.
+
 ## 1.1.5 — 2026-12-05 (beat lock: BPM reaches the clock)
 
 - Auto-DJ and presets picked up the palette but the musicbar never

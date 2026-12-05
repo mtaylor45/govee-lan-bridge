@@ -202,6 +202,18 @@ the track start. Accurate, no live audio needed, works with any
 player. Cost: a one-time scan (fast on the Unraid box, slow on a
 Pi). Covers the local library only — not Spotify streams.
 
+The mapping that makes it work: an MA filesystem track carries its
+library-relative path as `item_id` (`uri` is
+`filesystem://track/<relative path>`, verified against MA 2.10's
+own tests). The bridge joins that onto `MUSIC_ROOT` (default
+`/music`, the read-only mount the bridge shares with MA) to get
+the file. Only `filesystem` tracks map — Spotify streams have no
+file. The clock reads analysis from the cache only, never
+analysing on the frame loop: on a cache miss the engine analyses
+in a background thread and re-locks the clock mid-track once it
+lands; the UI scan (or `POST /api/music/scan`) pre-warms the
+whole library so first plays lock instantly.
+
 ### Option B — Live audio tap (primary for Spotify / Plexamp streams)
 
 The audio has to flow through a capturable output. The clean way:
