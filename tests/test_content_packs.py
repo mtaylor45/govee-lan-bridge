@@ -35,7 +35,7 @@ from sequences import validate_sequence
 CONTENT_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "content")
 
-PACKS = ("christmas", "halloween", "july4th")
+PACKS = ("christmas", "halloween", "july4th", "hogwarts")
 
 # The only sequences allowed to use a flashing pattern, and the only
 # packs whose README calls out the strobe opt-in.

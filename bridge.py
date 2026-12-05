@@ -38,7 +38,8 @@ from flask import Flask, request, jsonify, redirect, send_from_directory
 # the bridge still runs without them.
 from ma_client import MusicAssistantClient
 from audio.beatclock import BeatClock
-from music_sync import MusicSyncEngine, PATTERNS
+from music_sync import (MusicSyncEngine, PATTERNS, SYNC_PALETTES,
+                        ALL_PALETTES, palette_hex, resolve_palette)
 from audio.live_tap import LiveAudioTap, load_tap_config
 from auto_choreo import (AutoChoreographer, build_plan, plan_for_track,
                          FALLBACK_BPM)
@@ -2106,13 +2107,9 @@ def api_sync_now():
     return jsonify({"playing": track, "source": "spotify"})
 
 
-SYNC_PALETTES = {
-    "Miami": ["#ff5fa2", "#00e5c0", "#ffd166", "#7c5cff"],
-    "Nebula": ["#7c5cff", "#00d4ff", "#ff5fa2", "#2a1a5e"],
-    "Sunset": ["#ff7b00", "#ffb000", "#ff5f6d", "#7c3aed"],
-    "Ocean": ["#00d4ff", "#0077ff", "#00ffcc", "#003366"],
-    "Party": ["#ff0000", "#00ff00", "#0000ff", "#ff00ff", "#ffff00"],
-}
+# SYNC_PALETTES / HOGWARTS_PALETTES / ALL_PALETTES live in
+# music_sync.py (imported above) so presets.py can resolve palette
+# names too without a circular import.
 SYNC_INTENSITY = {   # step seconds, brightness pulse depth
     "subtle": (4.0, 0.05),
     "moderate": (2.0, 0.10),
@@ -2160,8 +2157,8 @@ class SpotifySync:
             self.intensity = intensity if intensity in SYNC_INTENSITY \
                 else "moderate"
             self.palette_mode = palette_mode
-            if palette_mode in SYNC_PALETTES:
-                self.palette = list(SYNC_PALETTES[palette_mode])
+            if palette_mode in ALL_PALETTES:
+                self.palette = list(ALL_PALETTES[palette_mode])
             elif palette_mode == "custom" and palette:
                 self.palette = list(palette)
             self.brightness = max(1, min(100, int(brightness or 100)))
@@ -2203,12 +2200,12 @@ class SpotifySync:
                             self.track or {}).get("track_id"):
                         # New track: auto mode rotates to the next preset.
                         if self.palette_mode == "auto":
-                            names = list(SYNC_PALETTES)
+                            names = list(ALL_PALETTES)
                             cur = names.index(self._auto_name) \
                                 if hasattr(self, "_auto_name") else -1
                             self._auto_name = names[(cur + 1) % len(names)]
                             self.palette = list(
-                                SYNC_PALETTES[self._auto_name])
+                                ALL_PALETTES[self._auto_name])
                             palette = list(self.palette)
                     if track:
                         self.track = track
@@ -2516,16 +2513,12 @@ def api_music_sync_auto():
         plan = build_plan(bpm=bpm, duration=duration,
                           strobe_allowed=strobe_allowed)
     members = _resolve_target(target_type, target_id)
-    palette = body.get("palette") or None
-    if palette:
-        try:
-            palette = [tuple(int(h.lstrip("#")[i:i + 2], 16)
-                             for i in (0, 2, 4)) for h in palette]
-        except (ValueError, TypeError):
-            palette = None
-    if not palette:
-        palette = [tuple(int(c.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
-                   for c in SYNC_PALETTES["Party"]]
+    # Palette by name ("Great Hall") or hex list; "auto" and anything
+    # unrecognised fall back to Party. The old inline parse iterated
+    # a name string character by character, so every named choice
+    # silently became Party — resolve_palette is the fix.
+    palette = resolve_palette(body.get("palette")) or \
+        resolve_palette("Party")
     engine.stop()
     effects.stop_all()
     sync_stop()
@@ -2638,11 +2631,17 @@ def _preset_device_ids(preset):
 
 
 def _preset_palette(preset):
-    """Palette for a preset: params override, else its scene, else Party."""
+    """Palette for a preset: params override, else its scene, else Party.
+
+    params.palette may be a hex list or a palette name ("Great Hall").
+    """
     params = preset.get("params") or {}
     if params.get("palette"):
+        pal = params["palette"]
+        if isinstance(pal, str):
+            pal = palette_hex(pal) or []
         out = []
-        for h in params["palette"]:
+        for h in pal:
             try:
                 n = int(h.lstrip("#"), 16)
                 out.append(((n >> 16) & 255, (n >> 8) & 255, n & 255))
@@ -2654,8 +2653,7 @@ def _preset_palette(preset):
                  None)
     if scene:
         return list(scene["palette"])
-    return [tuple(int(c.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
-            for c in SYNC_PALETTES["Party"]]
+    return resolve_palette("Party")
 
 
 @app.route("/api/presets", methods=["GET"])
@@ -2929,6 +2927,17 @@ def api_sequences_import_url():
     if err:
         return jsonify({"error": err}), 400
     return jsonify(seq), 201
+
+
+@app.route("/api/palettes", methods=["GET"])
+def api_palettes():
+    """Every named palette (built-ins + Christmas at Hogwarts) as hex.
+
+    The UI populates the Auto-DJ, Spotify Sync and preset palette
+    selects from this, so the palette table has one source of truth.
+    """
+    return jsonify({"palettes": {name: list(hexes)
+                                for name, hexes in ALL_PALETTES.items()}})
 
 
 @app.route("/api/patterns", methods=["GET"])

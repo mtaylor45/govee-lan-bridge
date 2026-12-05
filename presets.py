@@ -36,7 +36,7 @@ import os
 import threading
 import uuid
 
-from music_sync import PATTERNS
+from music_sync import PATTERNS, palette_hex
 
 SOURCES = ("ma", "plex")
 
@@ -107,6 +107,9 @@ def validate_preset(data, partial=False):
                 0.5, min(8.0, float(p["strobe_cap_hz"])))
         if "palette" in p:
             pal = p.get("palette")
+            if isinstance(pal, str):
+                # A palette name ("Great Hall") resolves to its hex list.
+                pal = palette_hex(pal)
             params["palette"] = [c for c in pal if isinstance(c, str)][:8] \
                 if isinstance(pal, list) else None
         if "bpm_override" in p:

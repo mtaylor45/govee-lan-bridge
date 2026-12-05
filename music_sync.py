@@ -49,6 +49,79 @@ STROBE_HARD_CAP_HZ = 8.0
 PATTERNS = ("pulse", "chase", "strobe", "flashes", "buildup") \
     + tuple(NEW_PATTERNS)
 
+# Named palettes (v1.1.7). SYNC_PALETTES is the original built-in set;
+# HOGWARTS_PALETTES is the Christmas at Hogwarts collection
+# (docs/christmas-at-hogwarts.md) — eight core scenes + four house
+# palettes, values verbatim from that handoff (sRGB design targets;
+# perceived LED colours may need calibration). Hufflepuff's near-black
+# #211C16 is intentional: dimmed/unlit areas, not black emitted light.
+SYNC_PALETTES = {
+    "Miami": ["#ff5fa2", "#00e5c0", "#ffd166", "#7c5cff"],
+    "Nebula": ["#7c5cff", "#00d4ff", "#ff5fa2", "#2a1a5e"],
+    "Sunset": ["#ff7b00", "#ffb000", "#ff5f6d", "#7c3aed"],
+    "Ocean": ["#00d4ff", "#0077ff", "#00ffcc", "#003366"],
+    "Party": ["#ff0000", "#00ff00", "#0000ff", "#ff00ff", "#ffff00"],
+}
+HOGWARTS_PALETTES = {
+    "Great Hall": ["#821821", "#16543A", "#D4AF37", "#FFC879", "#FFF0CF"],
+    "Hedwig's Flight": ["#121C50", "#4245A8", "#8D64CF",
+                        "#A9D8F5", "#F1F5FF"],
+    "Winter at Hogwarts": ["#173F68", "#498AB9", "#9AD6ED",
+                           "#CCDCEB", "#F4FAFF"],
+    "Gryffindor Christmas": ["#650F20", "#A32638", "#C38A28",
+                             "#ECA44A", "#FFD6A0"],
+    "Yule Ball": ["#25265C", "#53478F", "#9E88C8", "#B9D4E8", "#F6F0FF"],
+    "Forbidden Forest": ["#10382C", "#1D684F", "#438772",
+                         "#497888", "#CFB56A"],
+    "Spellbound": ["#5727A3", "#9852D4", "#30B9C4", "#F2C052", "#F8F5FF"],
+    "Christmas Eve": ["#66251B", "#AC5425", "#E49A40", "#FFC777", "#FFE8BF"],
+    "House Gryffindor": ["#740E20", "#AD2439", "#D3A625", "#FFD77D"],
+    "House Slytherin": ["#103D2B", "#236B49", "#A8B5BB", "#E0E7E9"],
+    "House Ravenclaw": ["#102650", "#284D8B", "#A47542", "#D2AA71"],
+    "House Hufflepuff": ["#211C16", "#8D6521", "#E6B422", "#FFE39A"],
+}
+ALL_PALETTES = {**SYNC_PALETTES, **HOGWARTS_PALETTES}
+
+
+def _hex_to_rgb(h):
+    n = int(str(h).lstrip("#"), 16)
+    return ((n >> 16) & 255, (n >> 8) & 255, n & 255)
+
+
+def palette_hex(name):
+    """Hex list for a palette name (case-insensitive), or None."""
+    if not isinstance(name, str):
+        return None
+    key = next((k for k in ALL_PALETTES
+                if k.lower() == name.strip().lower()), None)
+    return list(ALL_PALETTES[key]) if key else None
+
+
+def resolve_palette(value):
+    """A palette value -> list of (r, g, b) tuples, or None.
+
+    Accepts a palette name ("Great Hall", case-insensitive), a list
+    of hex colours, or None. "auto" is not a palette name and
+    resolves to None — callers fall back to their default (Party for
+    Auto-DJ). Invalid entries are skipped; an empty result is None.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        hexes = palette_hex(value)
+        if hexes is None:
+            return None
+        value = hexes
+    if not isinstance(value, (list, tuple)):
+        return None
+    out = []
+    for h in value:
+        try:
+            out.append(_hex_to_rgb(h))
+        except (ValueError, TypeError):
+            continue
+    return out or None
+
 # Frame budget (Sprint 5 — adaptive). The floor is the historical
 # ~15 fps behaviour: a single light on a slow link behaves exactly
 # as it always did. Where the send path keeps up, the cap steps up

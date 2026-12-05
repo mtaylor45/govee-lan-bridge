@@ -626,6 +626,8 @@
         <option value="flashes">Flashes — accents only</option>
         <option value="buildup">Buildup — ramp to the drop</option>
       </select></div>
+    <div class="row"><label for="preset-palette">Palette</label>
+      <select id="preset-palette"></select></div>
     <div class="row"><label>Strobe</label>
       <label style="font-size:13px"><input type="checkbox" id="preset-strobe"> Enable strobe (opt-in; capped at 4 Hz, 8 Hz hard)</label></div>
     <div class="row"><label for="preset-bpm">BPM (optional)</label>
@@ -820,7 +822,7 @@
       <select id="autodj-target"></select></div>
     <div class="row"><label for="autodj-palette">Palette</label>
       <select id="autodj-palette">
-        <option value="auto" selected>Auto — album art, else rotate</option>
+        <option value="auto" selected>Party — default</option>
         <option value="Miami">Miami</option>
         <option value="Nebula">Nebula</option>
         <option value="Sunset">Sunset</option>
@@ -874,7 +876,7 @@
   <button id="np-stop" onclick="stopScene()">■ Stop</button>
 </div>
 
-<footer>Govee LAN Bridge · <span id="app-version">v1.1.6</span> · scenes run on the bridge — safe to close this tab</footer>
+<footer>Govee LAN Bridge · <span id="app-version">v1.1.7</span> · scenes run on the bridge — safe to close this tab</footer>
 
 <script>
 const PRESETS = ["#ff0000","#ff7f00","#ffff00","#00ff00","#00ffff","#0000ff","#8b00ff","#ff00ff","#ffffff","#ffb46b"];
@@ -1310,6 +1312,7 @@ let presets = [];
 let presetTags = [];
 let presetFilter = {tag: null, favorite: false};
 let editPresetId = null;
+let editPresetPalette = null;
 let maPlayers = [];
 let musicSyncRunning = false;
 
@@ -1389,6 +1392,13 @@ async function fillPresetForm(){
     zones.map(g=>`<option value="zone:${g.id}">Zone · ${esc(g.name)}</option>`).join("");
 }
 
+function presetPaletteValue(){
+  const sel = $("preset-palette");
+  if(sel && sel.value) return sel.value;  // a palette name; the server resolves it
+  if(editPresetId && editPresetPalette) return editPresetPalette;  // keep a custom list
+  return null;
+}
+
 function presetFormBody(){
   const name = $("preset-name").value.trim();
   const plSel = $("preset-playlist");
@@ -1406,7 +1416,8 @@ function presetFormBody(){
     pattern: $("preset-pattern").value,
     params: {strobe: $("preset-strobe").checked,
              bpm_override: $("preset-bpm").value
-               ? parseFloat($("preset-bpm").value) : null},
+               ? parseFloat($("preset-bpm").value) : null,
+             palette: presetPaletteValue()},
     lights,
     tags: $("preset-tags-input").value.split(",").map(s=>s.trim()).filter(Boolean)};
 }
@@ -1426,10 +1437,12 @@ function editPreset(id){
   const p = presets.find(x=>x.id===id);
   if(!p) return;
   editPresetId = id;
+  editPresetPalette = (p.params && p.params.palette) || null;
   $("preset-form-title").textContent = "Edit preset";
   $("preset-name").value = p.name || "";
   $("preset-scene").value = p.scene_id || "";
   $("preset-pattern").value = p.pattern || "pulse";
+  $("preset-palette").value = paletteNameForHexList(p.params && p.params.palette);
   $("preset-strobe").checked = !!(p.params && p.params.strobe);
   $("preset-bpm").value = (p.params && p.params.bpm_override) || "";
   $("preset-tags-input").value = (p.tags||[]).join(", ");
@@ -1444,12 +1457,14 @@ function editPreset(id){
 
 function cancelPresetEdit(){
   editPresetId = null;
+  editPresetPalette = null;
   $("preset-form-title").textContent = "Add a preset";
   $("preset-name").value = "";
   $("preset-tags-input").value = "";
   $("preset-strobe").checked = false;
   $("preset-bpm").value = "";
   $("preset-pattern").value = "pulse";
+  $("preset-palette").value = "";
   $("preset-cancel").style.display = "none";
 }
 
@@ -1565,6 +1580,41 @@ async function loadPatterns(){
   try { seqPatterns = await api("/api/patterns"); }
   catch(e){ seqPatterns = []; }
   if(!Array.isArray(seqPatterns)) seqPatterns = [];
+}
+
+let PALETTES = {};
+async function loadPalettes(){
+  try { const r = await api("/api/palettes"); PALETTES = (r && r.palettes) || {}; }
+  catch(e){ PALETTES = {}; }
+  // Append any palette the hardcoded selects don't already list (the
+  // Christmas at Hogwarts set); the five built-ins are hardcoded in
+  // the HTML so the selects still work if this fetch fails.
+  for(const selId of ["autodj-palette", "sync-palette"]){
+    const sel = $(selId);
+    if(!sel) continue;
+    const have = new Set(Array.from(sel.options).map(o=>o.value));
+    for(const name of Object.keys(PALETTES)){
+      if(have.has(name)) continue;
+      const opt = document.createElement("option");
+      opt.value = name; opt.textContent = name;
+      sel.appendChild(opt);
+    }
+  }
+  const ps = $("preset-palette");
+  if(ps){
+    ps.innerHTML = "<option value=\"\" selected>None — use the scene palette</option>" +
+      Object.keys(PALETTES).map(n=>"<option value=\"" + esc(n) + "\">" + esc(n) + "</option>").join("");
+  }
+}
+
+function paletteNameForHexList(list){
+  if(!Array.isArray(list) || !list.length) return "";
+  const norm = list.map(c=>String(c).toLowerCase());
+  for(const name of Object.keys(PALETTES)){
+    const cols = PALETTES[name].map(c=>String(c).toLowerCase());
+    if(cols.length === norm.length && cols.every((c,i)=>c===norm[i])) return name;
+  }
+  return "";
 }
 
 async function loadSequencesUI(){
@@ -2859,6 +2909,7 @@ async function rearmSchedule(){
   await loadSpaces();
   await loadPresets();
   await loadPatterns();
+  await loadPalettes();
   await loadSequencesUI();
   await loadShowsUI();
   await loadSpotifyStatus();
@@ -3429,7 +3480,19 @@ const BUILDER_PALETTES = {
   "Warm White": ["#ffb46b", "#ffe9b0", "#fff6e0", "#ff9a3c"],
   "Ocean": ["#00d4ff", "#0066ff", "#00ffcc", "#003366"],
   "Sunset": ["#ff5f6d", "#ffc371", "#ff7b00", "#c6426e"],
-  "Rainbow": ["#ff0000", "#ff7f00", "#ffff00", "#00ff00", "#00ffff", "#0000ff", "#8b00ff"]
+  "Rainbow": ["#ff0000", "#ff7f00", "#ffff00", "#00ff00", "#00ffff", "#0000ff", "#8b00ff"],
+  "Great Hall": ["#821821", "#16543A", "#D4AF37", "#FFC879", "#FFF0CF"],
+  "Hedwig's Flight": ["#121C50", "#4245A8", "#8D64CF", "#A9D8F5", "#F1F5FF"],
+  "Winter at Hogwarts": ["#173F68", "#498AB9", "#9AD6ED", "#CCDCEB", "#F4FAFF"],
+  "Gryffindor Christmas": ["#650F20", "#A32638", "#C38A28", "#ECA44A", "#FFD6A0"],
+  "Yule Ball": ["#25265C", "#53478F", "#9E88C8", "#B9D4E8", "#F6F0FF"],
+  "Forbidden Forest": ["#10382C", "#1D684F", "#438772", "#497888", "#CFB56A"],
+  "Spellbound": ["#5727A3", "#9852D4", "#30B9C4", "#F2C052", "#F8F5FF"],
+  "Christmas Eve": ["#66251B", "#AC5425", "#E49A40", "#FFC777", "#FFE8BF"],
+  "House Gryffindor": ["#740E20", "#AD2439", "#D3A625", "#FFD77D"],
+  "House Slytherin": ["#103D2B", "#236B49", "#A8B5BB", "#E0E7E9"],
+  "House Ravenclaw": ["#102650", "#284D8B", "#A47542", "#D2AA71"],
+  "House Hufflepuff": ["#211C16", "#8D6521", "#E6B422", "#FFE39A"]
 };
 let builderColors = ["#ff1414", "#14a028", "#ffffff", "#ffd700"];
 let builderPatterns = [];

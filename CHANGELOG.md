@@ -4,6 +4,38 @@ All notable changes to the Govee LAN Bridge, newest first. Dates are
 when the work landed. The project is Docker-only; upgrade with
 `git pull` + `docker compose up --build -d` (see README).
 
+## 1.1.7 — 2026-12-05 (Christmas at Hogwarts palettes)
+
+- The twelve palettes from the ChatGPT handoff
+  (`docs/christmas-at-hogwarts.md`) are now named palettes in the
+  bridge: eight core scenes (Great Hall, Hedwig's Flight, Winter at
+  Hogwarts, Gryffindor Christmas, Yule Ball, Forbidden Forest,
+  Spellbound, Christmas Eve) plus the four house palettes, values
+  verbatim from the handoff. They are selectable in Auto-DJ, Spotify
+  Sync and the preset form (new Palette row), and in the scene
+  builder's palette picker. `GET /api/palettes` serves the whole
+  table (17 names) as the single source of truth; the UI populates
+  its selects from it. A preset may carry its palette as a name
+  (`"Great Hall"`) or a hex list — `validate_preset` resolves names
+  — and `_preset_palette` accepts a name at play time too. The
+  tables live in `music_sync.py` so presets.py can resolve names
+  without a circular import. New `content/hogwarts/` pack: five
+  sequences + twelve presets (one per palette), playlist URIs blank
+  on purpose. **Bug fix found while wiring this up:** the Auto-DJ
+  palette dropdown was decorative — the endpoint's inline parse
+  iterated a name string character by character, so every named
+  choice (Miami, Nebula, …) silently became Party. `resolve_palette`
+  fixes it for names and hex lists alike; "auto" still falls back to
+  Party, and the Auto-DJ default option now says so honestly (it
+  never did album art — that behaviour belongs to Spotify Sync,
+  where auto-rotate now covers all 17 palettes). **Not built:** the
+  handoff's 20-track cue sheet (track names are proposed, not
+  verified provider IDs — needs the recordings selected in MA
+  first), the per-fixture brightness table (the bridge has
+  rooms/zones/devices, not roofline/spotlight/ground/sconce roles),
+  and Home Assistant scenes (the bridge is the controller; HA is
+  roadmap Phase 3). 14 new tests; 561 tests passing.
+
 ## 1.1.6 — 2026-12-05 (local-file beat analysis: the MA mapping)
 
 - This is the fix the MA connection was for. Until now the bridge

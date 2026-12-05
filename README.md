@@ -1,4 +1,4 @@
-# Govee LAN Bridge — v1.1.6
+# Govee LAN Bridge — v1.1.7
 
 A Philips Hue-style web controller for Govee lights, driven over the
 **Govee LAN API** (local UDP — no cloud round-trip, no rate limits,
@@ -223,7 +223,7 @@ is covered by the deployment steps above. If the UI looks stale
 after an upgrade, hard-refresh the page — the service worker caches
 the app shell and picks the new version up on the next load. The
 running version is in the UI footer and in `GET /api/status`
-(`"version"`, currently `1.1.6`).
+(`"version"`, currently `1.1.7`).
 
 ## Docs
 
@@ -460,14 +460,16 @@ request also carries `"allow_strobe": true`. See
 
 **Holiday content packs.** Curated, tested sequence + preset packs
 ship in the repo under `content/` — `christmas/` (4 sequences, 2
-presets), `halloween/` (4 sequences, 2 presets) and `july4th/` (4
-sequences, 2 presets). Every pack sequence targets `"all"` lights,
-so it loads and plays on any setup with no edits; each pack README
-describes the pack, what lights/scenes it suits, how to import it
-(file import or import-url), and how zone mapping works. The
-Halloween and July 4th packs each contain one strobing sequence
-(Storm Night / Fireworks Finale) whose README calls out the strobe
-opt-in explicitly; the Christmas pack has no flashing patterns.
+presets), `halloween/` (4 sequences, 2 presets), `july4th/` (4
+sequences, 2 presets) and `hogwarts/` (5 sequences, 12 presets —
+Christmas at Hogwarts, see `docs/christmas-at-hogwarts.md`). Every
+pack sequence targets `"all"` lights, so it loads and plays on any
+setup with no edits; each pack README describes the pack, what
+lights/scenes it suits, how to import it (file import or
+import-url), and how zone mapping works. The Halloween and July 4th
+packs each contain one strobing sequence (Storm Night / Fireworks
+Finale) whose README calls out the strobe opt-in explicitly; the
+Christmas and Hogwarts packs have no flashing patterns.
 
 **Transitions.** Starting a scene, music sync, preset, sequence or
 show accepts an optional `"transition": {"type": "crossfade"|"cut",
@@ -564,6 +566,7 @@ schedule-entry id as noted.
 | POST | `/api/sequences/import-url` | import a sequence from an HTTPS URL `{"url", "allow_strobe"?}` (201; 400 on fetch / validation / strobe-opt-in errors) |
 | POST | `/api/sequences/stop` | stop the running sequence |
 | GET | `/api/sequences/status`, `/api/patterns` | sequence engine state / all patterns with flags |
+| GET | `/api/palettes` | all named palettes as hex — the 5 built-ins plus the 12 Christmas at Hogwarts palettes (see `docs/christmas-at-hogwarts.md`); the UI populates its palette selects from this |
 | GET/POST | `/api/shows` | list (filter `?tag=&favorite=`), create |
 | GET/PUT/DELETE | `/api/shows/<id>` | get / update / delete a show |
 | POST | `/api/shows/<id>/start`, `/stop` | start `{"transition"}` / stop one show |
@@ -678,7 +681,7 @@ Full troubleshooting guide: [docs/site/troubleshooting.html](docs/site/troublesh
 .
 ├── bridge.py            # Flask app: HTTP <-> Govee LAN, scene/effect/
 │                        # music-sync engines, rooms/zones, presets, Spotify
-├── version.py           # VERSION = "1.1.6" (in GET /api/status + UI footer)
+├── version.py           # VERSION = "1.1.7" (in GET /api/status + UI footer)
 ├── patterns.py          # 17 patterns: scene + music-sync + Sprint 2 set
 ├── sequences.py         # SequencesStore (data/sequences/<id>.json)
 ├── sequence_engine.py   # SequenceEngine: timeline playback
