@@ -23,14 +23,18 @@ RUN apt-get update \
 COPY requirements.txt .
 # aubio 0.4.9 builds from source (no cp312 wheel) and its setup.py
 # requires numpy at build time. pip's build isolation would install
-# numpy 2 into the build env, whose headers break aubio's ufuncs.c
-# (const npy_intp* signature). So install numpy 1.x first, then build
+# numpy 2 into the build env, so install numpy 1.x first, then build
 # the rest against it without isolation. --no-build-isolation needs
 # the build backend present in the image, so setuptools + wheel ride
-# along with the numpy install. Verified 5 Dec 2026: this exact
-# sequence builds aubio 0.4.9 cleanly on Python 3.12.
+# along with the numpy install. One more wrinkle: aubio's ufuncs.c
+# passes non-const npy_intp* where the headers want const, and the
+# base image's GCC 14 turns that warning into an error by default —
+# the CFLAGS downgrades it back to a warning. The mismatch is benign
+# (aubio's ufunc loops only read dimensions/steps). Proven 5 Dec 2026
+# in a clean Python 3.12 env: this exact sequence builds aubio 0.4.9
+# against numpy 1.26.4, both with and without GCC 14's default.
 RUN pip install --no-cache-dir "numpy>=1.26,<2" setuptools wheel \
-    && pip install --no-cache-dir --no-build-isolation -r requirements.txt
+    && CFLAGS="-Wno-error=incompatible-pointer-types" pip install --no-cache-dir --no-build-isolation -r requirements.txt
 
 COPY bridge.py ma_client.py music_sync.py presets.py version.py \
      auto_choreo.py custom_scenes.py emergency.py layout.py \
