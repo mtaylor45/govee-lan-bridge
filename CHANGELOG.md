@@ -4,6 +4,27 @@ All notable changes to the Govee LAN Bridge, newest first. Dates are
 when the work landed. The project is Docker-only; upgrade with
 `git pull` + `docker compose up --build -d` (see README).
 
+## 1.1.8 — 2026-12-06 (Scan Library actually analyses files)
+
+- **Bug fix: `analyze_file` referenced `cache_path` without ever
+  defining it.** The first file analysed in the container (where
+  aubio IS installed) raised `NameError`, killed the scan thread,
+  and left Scan Library reporting 0 analysed / 0 cached / 0 errors
+  — the same failure also silently broke the background analysis
+  that re-locks the clock mid-track, so no local file ever got a
+  cached beat grid. The test suite never caught it because the test
+  venv has no aubio, so `analyze_file` early-returned before the
+  broken line. `cache_path` is now defined before use, the cache
+  write is guarded (a write failure is a per-file error, not a
+  crash), and `scan_library` survives a crashing file instead of
+  dying mid-scan.
+- **Regression tests** (`tests/test_analyze_file_cache.py`, 4 tests):
+  aubio/numpy are stubbed so the analysis path runs for real —
+  `analyze_file` returns an analysis and writes its cache file, a
+  second call reuses the cache, `scan_library` analyses then skips
+  a file, and a crashing file is recorded as an error without
+  killing the scan.
+
 ## 1.1.7 — 2026-12-05 (Christmas at Hogwarts palettes)
 
 - The twelve palettes from the ChatGPT handoff

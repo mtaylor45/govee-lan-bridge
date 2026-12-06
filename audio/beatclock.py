@@ -107,6 +107,8 @@ def analyze_file(path, analysis_dir):
     if not os.path.isfile(path):
         return None, "file not found: %s" % path
     os.makedirs(analysis_dir, exist_ok=True)
+    cache_path = os.path.join(
+        analysis_dir, analysis_cache_key(path) + ".json")
     cached = cached_analysis(path, analysis_dir)
     if cached is not None:
         return cached, None
@@ -145,9 +147,12 @@ def analyze_file(path, analysis_dir):
     except Exception as e:  # noqa: BLE001 - unreadable/unsupported file
         return None, "analysis failed for %s: %s" % (path, e)
     tmp = cache_path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(analysis, f)
-    os.replace(tmp, cache_path)
+    try:
+        with open(tmp, "w") as f:
+            json.dump(analysis, f)
+        os.replace(tmp, cache_path)
+    except OSError as e:
+        return None, "cache write failed for %s: %s" % (path, e)
     return analysis, None
 
 
@@ -169,7 +174,10 @@ def scan_library(root, analysis_dir, progress_cb=None):
             if os.path.exists(cache_path):
                 skipped += 1
                 continue
-            _analysis, err = analyze_file(path, analysis_dir)
+            try:
+                _analysis, err = analyze_file(path, analysis_dir)
+            except Exception as e:  # noqa: BLE001 - one bad file must not kill the scan
+                err = "analysis crashed for %s: %s" % (path, e)
             if err:
                 errors.append(err)
             else:
