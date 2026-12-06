@@ -23,54 +23,76 @@ release.
 
 ## Screenshots
 
-The web UI, dark theme, Hue-style cards. Scenes and shows keep
+The web UI: dark theme, six tabs in workflow order, a list on the left
+and the selected item's controls on the right. Scenes and shows keep
 running on the bridge, so the tab can be closed while a show plays.
 
-![Lights and the Halloween scene gallery](screenshots/01-lights-and-halloween.png)
+![Lights tab](screenshots/01-lights.png)
 
-*Lights section with rescan, all-on/all-off and manual IP add, above
-the Halloween gallery — Haunted Mansion, Jack-o'-Lantern, Witch's
-Brew, Blood Moon and Phantom Chase, each with its palette gradient
-and animation pattern.*
+*Lights: room / zone filter and group controls on top, one card per
+fixture with a live strip of its lights, and the selected fixture's
+controls on the right. Here a chase runs chained across the
+spotlights and the ground lights.*
 
-![Christmas and Everyday scenes](screenshots/02-christmas-scenes.png)
+![Per-light effects](screenshots/02-per-light-effects.png)
 
-*Christmas gallery — Classic Christmas, Winter Wonderland, Candy
-Cane, Northern Lights, Golden Noël — and Everyday — Sunset Glow and
-Ocean Breeze.*
+*Per-light effects on the 8 ground lights: pick an effect, colours,
+speed and length, add other fixtures and chain them into one string;
+the strip previews it before Play.*
 
-![A scene playing, with the now-playing bar](screenshots/03-scene-playing.png)
+![Painting individual lights](screenshots/03-paint-lights.png)
 
-*Haunted Mansion playing: the active card is highlighted with a Stop
-button, and the now-playing bar at the bottom gives live speed
-control, beat-lock status, and the fps / send-latency readout.*
+*Paint mode on a 120-light permanent run: tap or drag across the
+lights, or fill all / every other / gradient / rainbow.*
 
-![Sequences timeline editor](screenshots/04-sequences-timeline.png)
+![Scenes and the scene builder](screenshots/04-scenes-and-builder.png)
 
-*The Sequences timeline editor: one track per zone on a beat grid,
-steps with pattern and palette pickers, and a playhead preview.*
+*Scenes filtered by occasion, with the scene builder and a live
+preview beside them.*
 
-![Show Control dashboard](screenshots/05-show-control.png)
+![Show night](screenshots/05-show-control.png)
 
-*Show Control, the show-night dashboard: now-playing, up-next,
-lights online, show state, and big start/stop on one phone-first
-screen.*
+*Shows → Tonight: show state, big start / stop, guest link and the
+show-night dashboard.*
 
-![Layout editor](screenshots/06-layout-editor.png)
+![Sequences timeline editor](screenshots/06-sequences-timeline.png)
 
-*The 2D layout editor: house and yard outline with zone regions —
-drag a light into a region to join that zone.*
+*Shows → Sequences: the timeline editor, one track per target on a
+beat grid.*
 
-![Music sync](screenshots/07-music-sync.png)
+![Settings](screenshots/07-settings-devices.png)
 
-*Music sync: now-playing from Music Assistant, beat lock and BPM,
-pattern picker, and auto-choreography to turn any playlist into a
-show.*
+*Settings → Devices: discovery, manual add, and the light layout of
+each fixture with Identify.*
+
+<img src="screenshots/08-phone.png" alt="Phone layout" width="300">
+
+*On a phone the tabs move to a bottom bar and a fixture's controls
+open as a bottom sheet.*
 
 ## Features
 
-- **Light cards** — per-light power, brightness slider, colour
-  presets + custom picker, colour temperature (2000–9000 K)
+- **Tabbed interface** — Lights · Scenes · Music · Shows · Map ·
+  Settings, laid out top-to-bottom in workflow order. Each tab pairs a
+  list with a side panel (lights + light controls, scenes + scene
+  builder, shows / schedule + their editor) so the everyday controls
+  fit on one screen. One-time setup (discovery, fixture layouts, rooms
+  and zones, Spotify / Plexamp, map photo, display) lives in
+  **Settings**. On a phone the tabs move to a bottom bar and the light
+  controls open as a bottom sheet. Emergency stop is always in the
+  header.
+- **Light cards** — per-light power, brightness slider and a live
+  strip of the fixture's colours; tap a card for colour presets,
+  custom picker, colour temperature (2000–9000 K) and effects
+- **Individual lights on multi-light fixtures** — ground lights (8),
+  spotlight kits (4), permanent lights (up to 120) and strips show
+  every light separately. Run per-light effects (chase, comet,
+  marquee, colour wipe, alternate, twinkle, rainbow, gradient,
+  breathe) with your own colours, speed, length, gap, tail and
+  direction, chain several fixtures into one long string so a chase
+  flows from one into the next, or paint lights one by one. Opt-in
+  per fixture in Settings → Devices; see
+  [Per-light control](#per-light-control).
 - **Scene gallery** — 12 one-tap dynamic scenes, grouped by occasion:
   - 🎃 Halloween: Haunted Mansion, Jack-o'-Lantern, Witch's Brew, Blood Moon, Phantom Chase
   - 🎄 Christmas: Classic Christmas, Winter Wonderland, Candy Cane, Northern Lights, Golden Noël
@@ -518,6 +540,13 @@ schedule-entry id as noted.
 | POST | `/api/devices/<id>/color` | `{"r","g","b"}` |
 | POST | `/api/devices/<id>/color-temp` | `{"kelvin": 2000-9000}` |
 | POST | `/api/devices/<id>/effect` | `{"effect": "candle"/"fireplace"/null}` |
+| GET | `/api/segments` | per-light state: fixture kinds, effects, stored layouts, running per-light runs |
+| PUT | `/api/devices/<id>/segments/config` | set a fixture's light layout `{"kind","count","reverse","gradient"}` |
+| DELETE | `/api/devices/<id>/segments/config` | back to a single whole-fixture light |
+| POST | `/api/segments/play` | `{"device_ids":[...],"effect","params":{...},"chain":bool}` |
+| POST | `/api/devices/<id>/segments/paint` | `{"pixels":["#rrggbb", ...]}` one colour per light |
+| POST | `/api/devices/<id>/segments/identify` | first light red, last light blue |
+| POST | `/api/segments/stop` | `{"device_ids":[...]}`, or `{}` for every per-light run |
 | GET | `/api/scenes` | list scenes with palettes |
 | POST | `/api/scenes` | create a custom scene (201; 400 on bad pattern/palette/speed) |
 | POST | `/api/scenes/start` | `{"scene": id, "devices"?: [...], "speed"?: 0.2-2.0, "transition"?: {"type": "crossfade"/"cut", "beats": 1-4}}` |
@@ -681,7 +710,7 @@ Full troubleshooting guide: [docs/site/troubleshooting.html](docs/site/troublesh
 .
 ├── bridge.py            # Flask app: HTTP <-> Govee LAN, scene/effect/
 │                        # music-sync engines, rooms/zones, presets, Spotify
-├── version.py           # VERSION = "1.1.7" (in GET /api/status + UI footer)
+├── version.py           # VERSION = "1.2.0" (in GET /api/status + Settings → About)
 ├── patterns.py          # 17 patterns: scene + music-sync + Sprint 2 set
 ├── sequences.py         # SequencesStore (data/sequences/<id>.json)
 ├── sequence_engine.py   # SequenceEngine: timeline playback
@@ -690,6 +719,7 @@ Full troubleshooting guide: [docs/site/troubleshooting.html](docs/site/troublesh
 ├── scheduler.py         # ScheduleStore + Scheduler (sunset math, data/schedule.json)
 ├── show_state.py        # off / attract / show house state machine
 ├── emergency.py         # emergency stop: halt all engines, calm frame, disarm
+├── segments.py          # per-light control: razer frames, renderer, engine
 ├── layout.py            # LayoutStore (data/layout.json)
 ├── preview.py           # Previewer: frame-for-frame colour snapshot
 ├── custom_scenes.py     # CustomScenesStore (built-ins stay read-only)
@@ -736,11 +766,54 @@ weakened.
   `bridge.py` — add your own by copying the pattern (palette +
   animation + speed), or build one in the UI's scene builder, which
   saves it as a custom scene.
-- The Permanent Lights Pro is RGBIC (segmented); the LAN API addresses
-  the whole fixture as one zone, so chase effects run across fixtures
-  rather than within one strip.
+- The documented Govee LAN API addresses a fixture as one zone.
+  Per-light control (below) uses the undocumented DreamView command
+  instead, so it is opt-in per fixture.
 - Keep the bridge host on the same subnet/VLAN as the lights —
   multicast discovery won't cross VLAN boundaries.
+
+## Per-light control
+
+Multi-light fixtures — ground lights, spotlight kits, Permanent
+Outdoor Lights, RGBIC strips — are one device on the network, and
+Govee's documented LAN commands can only paint the whole fixture one
+colour. The bridge drives the individual lights with Govee's
+undocumented `razer` (DreamView) LAN command, the one the Govee
+desktop app uses for its sync modes. Research, packet layout and
+caveats: [docs/segment-control-spike.md](docs/segment-control-spike.md).
+
+Setting a fixture up (once):
+
+1. **Settings → Devices → Light layout per fixture.** Pick the kind
+   (Ground lights, Spotlights, Permanent lights, LED strip, …) and the
+   number of lights. Nothing per-light is sent to a fixture until you
+   do this.
+2. Press **Identify**: the first light turns red and the last blue. If
+   red is at the wrong end, tick **Reverse** and save, so effects run
+   the way you look at the house.
+3. **Blend** asks the fixture to blend colours between neighbouring
+   lights — softer, but a chase glows at both ends.
+
+Then on the **Lights** tab the fixture shows every light. Its panel
+has three modes: **Colour** (whole fixture, as before), **Effects**
+(pick an effect, colours, speed / length / gap / tail, direction; the
+panel previews it before you press Play; *Also run on* adds other
+fixtures and *Chain* treats them as one long string), and **Paint**
+(tap or drag across the lights, or fill all / every other / gradient /
+rainbow).
+
+Hand-off is last-writer-wins, like every other engine: a whole-fixture
+colour, power change, candle/fireplace, scene, sequence or show takes
+the fixture back from a per-light run, and emergency stop ends every
+per-light run. The UI's strips are rendered by `static/segments.js`, a
+port of the bridge's renderer that a test keeps in step with
+`segments.py`.
+
+Limits: the DreamView command is not part of Govee's documented API,
+sends no acknowledgement, and does not work on every model or firmware
+— if Identify shows nothing on a fixture, that model does not accept
+it over LAN; set it back to *Single light*. Brightness stays
+whole-fixture.
 
 ## Licence
 

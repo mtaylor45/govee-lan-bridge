@@ -4,12 +4,13 @@
  * /api/* so live device state is NEVER served stale. Bump SHELL_CACHE when
  * index.html changes.
  */
-const SHELL_CACHE = "govee-hue-shell-v6";
+const SHELL_CACHE = "govee-hue-shell-v7";
 
 const SHELL_ASSETS = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
+  "/segments.js",
   "/favicon.svg",
   "/favicon.ico",
   "/favicon.png",

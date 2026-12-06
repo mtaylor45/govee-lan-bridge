@@ -1,5 +1,13 @@
 # Segment control spike — per-segment addressing over the Govee LAN API
 
+> **Update (v1.2.0):** per-light control has since been built on the
+> `razer` path (§3) as an **opt-in, per-fixture** feature —
+> `segments.py`, configured in Settings → Devices with an Identify
+> probe, as §8 recommends (owner-confirmed light count, no assumed
+> capability for unknown models, last-writer-wins hand-off, a
+> fire-and-forget send path). The caveats below still apply: it is
+> unverified on most models, including the Permanent Lights Pro.
+
 **Date:** 2026-12-01 (Sprint 5, Worker B)
 **Status:** spike only — no code was written, no patch spec was produced.
 

@@ -40,7 +40,7 @@ COPY bridge.py ma_client.py music_sync.py presets.py version.py \
      auto_choreo.py custom_scenes.py emergency.py layout.py \
      patterns.py plexamp.py preview.py scheduler.py \
      sequence_engine.py sequence_sharing.py sequences.py \
-     show_state.py shows.py transitions.py .
+     segments.py show_state.py shows.py transitions.py .
 COPY audio ./audio
 COPY static ./static
 COPY docs ./docs

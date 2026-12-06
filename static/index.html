@@ -2,881 +2,1051 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Govee Hue — LAN Light Control</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#7c5cff">
+<meta name="theme-color" content="#0b0e14">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Govee Hue">
+<script src="/segments.js"></script>
 <style>
+  /* ================= tokens ================= */
   :root {
-    --bg: #0d1117;
-    --card: #161b22;
-    --card2: #1c2330;
-    --border: #2a3342;
-    --text: #e8edf3;
-    --muted: #8b98a9;
+    --bg: #0b0e14;
+    --card: #121722;
+    --card2: #181f2d;
+    --card3: #1f2738;
+    --border: #232c3d;
+    --border2: #2e3950;
+    --text: #e6ebf2;
+    --muted: #8793a6;
+    --faint: #5b6679;
     --accent: #7c5cff;
-    --accent2: #00d4ff;
+    --accent-soft: rgba(124,92,255,.14);
+    --accent2: #22d3ee;
+    --ok: #2ecc71;
+    --warn: #ffb000;
+    --danger: #ff4d5e;
+    --r: 14px;
+    --r-sm: 10px;
+    --shadow: 0 10px 30px rgba(0,0,0,.35);
+    --header-h: 60px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    background: var(--bg); color: var(--text);
-    min-height: 100vh; padding-bottom: 60px;
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.45;
+    min-height: 100vh; padding-bottom: 90px;
   }
-  header {
-    position: sticky; top: 0; z-index: 10;
-    background: rgba(13,17,23,.92); backdrop-filter: blur(10px);
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+  /* ================= header + tabs ================= */
+  header.app {
+    position: sticky; top: 0; z-index: 30; height: var(--header-h);
+    background: rgba(11,14,20,.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--border);
-    padding: 14px 20px; display: flex; align-items: center; gap: 12px;
+    display: flex; align-items: center; gap: 18px; padding: 0 20px;
   }
-  header h1 { font-size: 20px; font-weight: 700; letter-spacing: .3px; }
-  header h1 .hue { background: linear-gradient(90deg,#ff5f6d,#ffc371,#7c5cff,#00d4ff);
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; white-space: nowrap; }
+  .brand img { width: 28px; height: 28px; border-radius: 8px; }
+  .brand .hue { background: linear-gradient(90deg,#ff5f6d,#ffc371,#7c5cff,#22d3ee);
     -webkit-background-clip: text; background-clip: text; color: transparent; }
-  #conn {
-    margin-left: auto; font-size: 12px; color: var(--muted);
-    display: flex; align-items: center; gap: 6px;
+  #tabs { display: flex; gap: 2px; height: 100%; }
+  #tabs button {
+    background: none; border: none; cursor: pointer; color: var(--muted);
+    font-size: 14px; font-weight: 600; padding: 0 14px; height: 100%;
+    border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 7px;
   }
-  #conn .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; }
-  #conn.ok .dot { background: #2ecc71; box-shadow: 0 0 8px #2ecc71; }
-  main { max-width: 1060px; margin: 0 auto; padding: 20px; }
-  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 1.2px;
-       color: var(--muted); margin: 26px 0 12px; display:flex; align-items:center; gap:10px;}
-  h2 .count { background: var(--card2); border:1px solid var(--border); border-radius: 12px;
-       padding: 1px 9px; font-size: 11px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  #tabs button .ti { font-size: 16px; }
+  #tabs button:hover { color: var(--text); }
+  #tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .hdr-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+  #conn { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  #conn .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
+  #conn.ok .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  #estop-btn {
+    border: 1px solid var(--danger); background: rgba(255,77,94,.12); color: #ff8a95;
+    font-size: 12px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase;
+    padding: 8px 14px; border-radius: 10px; cursor: pointer; white-space: nowrap;
+  }
+  #estop-btn:hover { background: var(--danger); color: #fff; }
+  #estop-btn.armed { background: var(--warn); border-color: var(--warn); color: #14100a;
+    animation: estop-pulse .6s ease-in-out infinite alternate; }
+  @keyframes estop-pulse { from { transform: scale(1); } to { transform: scale(1.05); } }
+  #estop-btn:disabled { opacity: .45; cursor: default; animation: none; }
 
-  /* ---- light cards ---- */
-  .light {
-    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-    padding: 16px; transition: border-color .2s;
-  }
-  .light.on { border-color: #3d4a61; }
-  .light-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-  .bulb {
-    width: 44px; height: 44px; border-radius: 50%;
-    background: #2a3342; border: 2px solid var(--border);
-    display:flex; align-items:center; justify-content:center; font-size: 20px;
-    transition: all .3s;
-  }
-  .light.on .bulb { border-color: transparent; }
-  .light-name { font-weight: 600; font-size: 15px; }
-  .light-sub { font-size: 12px; color: var(--muted); }
-  .toggle { margin-left: auto; }
-  .switch { position: relative; width: 52px; height: 30px; cursor: pointer; }
-  .switch input { opacity: 0; width: 0; height: 0; }
-  .track { position: absolute; inset: 0; background: #2a3342; border-radius: 20px; transition: .25s; }
-  .track:before { content:""; position:absolute; width: 24px; height: 24px; left: 3px; top: 3px;
-    background: #8b98a9; border-radius: 50%; transition: .25s; }
-  .switch input:checked + .track { background: var(--accent); }
-  .switch input:checked + .track:before { transform: translateX(22px); background: #fff; }
-  .row { display:flex; align-items:center; gap: 10px; margin-top: 10px; }
-  .row label { font-size: 12px; color: var(--muted); width: 74px; flex-shrink: 0; }
-  input[type=range] { flex: 1; accent-color: var(--accent); height: 28px; cursor: pointer; }
-  .swatches { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  .swatch { width: 30px; height: 30px; border-radius: 50%; cursor: pointer; padding: 0;
-    border: 2px solid transparent; transition: transform .15s; }
-  .swatch:hover { transform: scale(1.15); }
-  .swatch.sel { border-color: #fff; }
-  input[type=color] { width: 30px; height: 30px; border: none; border-radius: 50%;
-    background: none; padding: 0; cursor: pointer; }
-  input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
-  input[type=color]::-webkit-color-swatch { border: 2px dashed var(--muted); border-radius: 50%; }
+  main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 0; }
+  .tab-panel[hidden], .sub-panel[hidden] { display: none !important; }
 
-  /* ---- effects ---- */
-  .fxrow { display:flex; align-items:center; gap: 8px; margin-top: 12px; }
-  .fxrow label { font-size: 12px; color: var(--muted); width: 74px; flex-shrink: 0; }
-  .fxbtn {
-    background: var(--card2); border: 1px solid var(--border); color: var(--text);
-    font-size: 12px; font-weight: 600; padding: 7px 13px; border-radius: 20px; cursor: pointer;
-    transition: all .2s;
+  /* ================= primitives ================= */
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 16px; }
+  .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; min-height: 30px; }
+  .card-head h3 { font-size: 14px; font-weight: 650; }
+  .card-head .sp { flex: 1; }
+  .eyebrow { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.1px; color: var(--muted); }
+  .count { background: var(--card3); border: 1px solid var(--border); border-radius: 20px;
+    padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--muted); line-height: 18px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: var(--card2); border: 1px solid var(--border2); color: var(--text);
+    padding: 8px 14px; border-radius: var(--r-sm); cursor: pointer; font-size: 13px; font-weight: 550;
+    white-space: nowrap; min-height: 36px; transition: border-color .15s, background .15s;
   }
-  .fxbtn:hover { border-color: #ffb000; }
-  .fxbtn.active { border-color: transparent; color: #14100a;
-    background: linear-gradient(90deg, #ffb000, #ff7b00); box-shadow: 0 0 14px rgba(255,150,0,.45); }
-
-  /* ---- scene cards ---- */
-  .scene {
-    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-    overflow: hidden; cursor: pointer; transition: transform .15s, border-color .2s;
-  }
-  .scene:hover { transform: translateY(-2px); }
-  .scene.playing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 8px 24px rgba(124,92,255,.25); }
-  .scene-art { height: 86px; position: relative; }
-  .scene-art .eq { position: absolute; right: 12px; bottom: 10px; display: none; gap: 3px; align-items: flex-end; height: 22px;}
-  .scene.playing .eq { display: flex; }
-  .eq span { width: 4px; background: rgba(255,255,255,.9); border-radius: 2px; animation: eq 0.9s ease-in-out infinite; }
-  .eq span:nth-child(2){ animation-delay:.2s } .eq span:nth-child(3){ animation-delay:.45s }
-  @keyframes eq { 0%,100%{height:6px} 50%{height:20px} }
-  .scene-body { padding: 12px 14px 14px; }
-  .scene-name { font-weight: 600; font-size: 14px; }
-  .scene-desc { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.45; min-height: 34px;}
-  .scene-foot { display:flex; align-items:center; gap: 8px; margin-top: 10px; }
-  .pill { font-size: 11px; background: var(--card2); border:1px solid var(--border);
-    padding: 3px 10px; border-radius: 20px; color: var(--muted); }
-  .playbtn {
-    margin-left: auto; border: none; cursor: pointer; font-size: 12px; font-weight: 600;
-    padding: 7px 16px; border-radius: 20px; color: #fff;
-    background: linear-gradient(90deg, var(--accent), var(--accent2));
-  }
-  .scene.playing .playbtn { background: #2a3342; color: var(--text); }
-  .cat-halloween h2 .emo::before { content: "🎃 "; }
-  .cat-christmas h2 .emo::before { content: "🎄 "; }
-  .cat-everyday h2 .emo::before { content: "✨ "; }
-
-  /* ---- now playing bar ---- */
-  #nowplaying {
-    position: fixed; left: 50%; transform: translateX(-50%) translateY(120px); bottom: 18px;
-    background: var(--card2); border: 1px solid var(--accent); border-radius: 30px;
-    padding: 10px 12px 10px 18px; display: flex; align-items: center; gap: 14px;
-    transition: transform .3s; z-index: 20; box-shadow: 0 12px 40px rgba(0,0,0,.5);
-    max-width: calc(100vw - 32px);
-  }
-  #nowplaying.show { transform: translateX(-50%) translateY(0); }
-  #np-name { font-size: 13px; font-weight: 600; white-space: nowrap; }
-  #nowplaying .speed { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--muted);}
-  #nowplaying input[type=range]{ width: 90px; }
-  #np-stop { border:none; background:#ff5f6d; color:#fff; font-weight:700; font-size:12px;
-    border-radius: 20px; padding: 8px 16px; cursor:pointer; }
-
-  .toolbar { display:flex; gap:10px; margin-top: 18px; flex-wrap: wrap;}
-  .btn { background: var(--card2); border:1px solid var(--border); color: var(--text);
-    padding: 9px 16px; border-radius: 10px; cursor: pointer; font-size: 13px; }
   .btn:hover { border-color: var(--accent); }
-  .manual { display:flex; gap:8px; margin-top:10px; }
-  .manual input { background: var(--bg); border:1px solid var(--border); color:var(--text);
-    border-radius: 8px; padding: 8px 10px; font-size: 13px; flex:1; }
-  .empty { color: var(--muted); font-size: 13px; padding: 18px; text-align:center;
-    border: 1px dashed var(--border); border-radius: 12px; }
-  footer { text-align:center; color: var(--muted); font-size: 11px; margin-top: 40px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #6a48ff; }
+  .btn.ghost { background: transparent; }
+  .btn.sm { padding: 5px 10px; min-height: 30px; font-size: 12px; }
+  .btn.danger:hover, .btn.danger-solid { border-color: var(--danger); color: #ff8a95; }
+  .btn.active { border-color: var(--accent); background: var(--accent-soft); }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .toolbar:first-child { margin-top: 0; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip, .tagchip {
+    background: var(--card2); border: 1px solid var(--border); color: var(--muted);
+    padding: 6px 12px; border-radius: 20px; cursor: pointer; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  }
+  .chip:hover, .tagchip:hover { color: var(--text); }
+  .chip.active, .tagchip.sel, .chip[aria-pressed="true"] { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+  .pill { font-size: 11px; background: var(--card3); border: 1px solid var(--border);
+    padding: 2px 9px; border-radius: 20px; color: var(--muted); white-space: nowrap; }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.55; margin-top: 8px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 22px; text-align: center;
+    border: 1px dashed var(--border2); border-radius: var(--r); grid-column: 1 / -1; }
+  .warn, .flash-warn { color: var(--warn); font-size: 11px; font-weight: 700; }
+  .err { color: var(--danger); font-size: 12px; font-weight: 600; }
+  .ok { color: var(--ok); font-size: 12px; font-weight: 600; }
+  .dirty { color: var(--warn); font-size: 12px; font-weight: 600; }
+  .kv { font-size: 13px; line-height: 1.7; }
+  .kv b { font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .stack > * + * { margin-top: 14px; }
 
-  /* ---- spaces (rooms / zones) ---- */
-  .group { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
-  .group h3 { font-size: 15px; margin-bottom: 4px; }
-  .group .members { font-size: 12px; color: var(--muted); margin: 8px 0 4px; line-height: 1.5; }
-  .group select { background: var(--bg); border:1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 7px 8px; font-size: 13px; max-width: 100%; }
-  .group .row label { width: 74px; }
-  .gfoot { display:flex; gap: 8px; margin-top: 12px; }
-  .gfoot .btn { padding: 6px 12px; font-size: 12px; }
-  .gfoot .danger:hover { border-color: #ff5f6d; color: #ff8a93; }
-  .form { background: var(--card); border: 1px dashed var(--border); border-radius: 16px; padding: 16px; margin-top: 14px; }
+  /* form controls */
+  input[type=text], input[type=number], input[type=url], input[type=password],
+  input[type=time], input[type=date], select, textarea {
+    background: var(--bg); border: 1px solid var(--border2); color: var(--text);
+    border-radius: 9px; padding: 7px 10px; font-size: 13px; min-height: 36px; max-width: 100%;
+  }
+  input[type=time], input[type=date] { color-scheme: dark; }
+  input[type=number] { width: 80px; }
+  textarea { width: 100%; min-height: 60px; resize: vertical; }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); vertical-align: -3px; }
+  input[type=range] { flex: 1; accent-color: var(--accent); height: 26px; cursor: pointer; min-width: 60px; }
+  input[type=color] { width: 32px; height: 32px; border: none; border-radius: 50%; background: none; padding: 0; cursor: pointer; flex-shrink: 0; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type=color]::-webkit-color-swatch { border: 2px solid var(--border2); border-radius: 50%; }
+  input[type=color]::-moz-color-swatch { border: 2px solid var(--border2); border-radius: 50%; }
+  .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .row > label:first-child { font-size: 12px; color: var(--muted); width: 96px; flex-shrink: 0; }
+  .row input[type=text], .row input[type=url], .row input[type=password], .row select { flex: 1; min-width: 140px; }
+  .form { }
   .form h3 { font-size: 14px; margin-bottom: 10px; }
-  .form input[type=text] { background: var(--bg); border:1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 8px 10px; font-size: 13px; width: 100%; margin-bottom: 10px; }
-  .checks { display:flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; }
-  .checks label { font-size: 13px; cursor: pointer; }
-  .note { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
+  .form > input[type=text] { width: 100%; margin-bottom: 10px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0 12px; }
+  .checks label, .daypicks label { font-size: 13px; cursor: pointer; }
+  .daypicks { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .switch { position: relative; width: 44px; height: 26px; cursor: pointer; flex-shrink: 0; display: inline-block; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .track { position: absolute; inset: 0; background: var(--card3); border: 1px solid var(--border2); border-radius: 20px; transition: .2s; }
+  .track:before { content: ""; position: absolute; width: 20px; height: 20px; left: 2px; top: 2px;
+    background: var(--muted); border-radius: 50%; transition: .2s; }
+  .switch input:checked + .track { background: var(--accent); border-color: var(--accent); }
+  .switch input:checked + .track:before { transform: translateX(18px); background: #fff; }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent2); outline-offset: 2px; }
 
-  /* ---- sync ---- */
-  .syncbox { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
-  .syncbox .row label { width: 96px; }
-  .syncbox select { background: var(--bg); border:1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 7px 8px; font-size: 13px; max-width: 100%; }
+  /* sub-tabs (segmented control) */
+  .subtabs { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+  .subtabs button { background: none; border: none; color: var(--muted); font-weight: 600; font-size: 13px;
+    padding: 7px 14px; border-radius: 9px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+  .subtabs button:hover { color: var(--text); }
+  .subtabs button[aria-selected="true"] { background: var(--card3); color: var(--text); box-shadow: 0 1px 0 rgba(255,255,255,.04) inset; }
+  .panel-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .panel-bar .sp { flex: 1; }
+
+  /* split layouts */
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
+  .split.wide-side { grid-template-columns: minmax(0, 1fr) 440px; }
+  .split.even { grid-template-columns: 1fr 1fr; }
+  .side-sticky { position: sticky; top: calc(var(--header-h) + 14px); max-height: calc(100vh - var(--header-h) - 28px); overflow: auto; }
+  .side-sticky::-webkit-scrollbar { width: 8px; } .side-sticky::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 8px; }
+
+  /* ================= LIGHTS ================= */
+  #groups { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; scrollbar-width: thin; }
+  #groups:empty { display: none; }
+  .group { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 10px 12px;
+    min-width: 250px; flex: 0 0 auto; }
+  .group-top { display: flex; align-items: center; gap: 8px; }
+  .group-top b { font-size: 13.5px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group .gkind { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--faint); font-weight: 700; }
+  .group-ctl { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .group-ctl select { min-height: 30px; padding: 4px 6px; font-size: 12px; max-width: 110px; }
+  .group .members { font-size: 11.5px; color: var(--muted); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+
+  #lights { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .light { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 12px 14px 10px;
+    cursor: pointer; transition: border-color .15s, box-shadow .15s; position: relative; }
+  .light:hover { border-color: var(--border2); }
+  .light.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 8px 24px rgba(124,92,255,.18); }
+  .light-top { display: flex; align-items: center; gap: 10px; }
+  .bulb { width: 34px; height: 34px; border-radius: 50%; background: var(--card3); border: 1px solid var(--border2);
+    display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; transition: all .25s; }
+  .light-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .light-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .light-top > div:nth-child(2) { min-width: 0; flex: 1; }
+  .light .row { margin-top: 8px; gap: 8px; flex-wrap: nowrap; }
+  .light .row .bi { font-size: 13px; color: var(--muted); width: 16px; text-align: center; }
+  .light .fxtag { position: absolute; top: 10px; right: 64px; }
+
+  /* pixel strips */
+  .pix { display: flex; gap: 3px; margin-top: 10px; align-items: center; height: 14px; }
+  .pix i { flex: 1; height: 100%; border-radius: 4px; background: #222a38; min-width: 2px; transition: background .12s; }
+  .pix.dots i { flex: 0 0 auto; width: 14px; height: 14px; border-radius: 50%; }
+  .pix.dense { gap: 1px; } .pix.dense i { border-radius: 1px; }
+  .pix.single i { border-radius: 7px; }
+  .pix-glow i { box-shadow: 0 0 6px currentColor; }
+
+  /* detail panel */
+  #light-detail .empty { border: none; padding: 40px 18px; }
+  .dt-head { display: flex; align-items: center; gap: 12px; }
+  .dt-head .t { flex: 1; min-width: 0; }
+  .dt-head .t b { font-size: 16px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dt-head .t span { font-size: 12px; color: var(--muted); }
+  .dt-close { display: none; }
+  .stage { margin-top: 14px; background: #07090d; border: 1px solid var(--border); border-radius: 12px; padding: 16px 12px;
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; user-select: none; touch-action: none; min-height: 72px; }
+  .stage .px { position: relative; border-radius: 50%; background: #1b2230; cursor: default; flex: 0 0 auto;
+    transition: background .1s, box-shadow .1s; }
+  .stage.paint .px { cursor: crosshair; }
+  .stage .px span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; color: rgba(255,255,255,.55); text-shadow: 0 1px 2px #000; pointer-events: none; }
+  .stage.k-spot .px { width: 54px; height: 54px; border: 3px solid #2a3345; }
+  .stage.k-ground .px { width: 30px; height: 30px; border: 2px solid #2a3345; }
+  .stage.k-ground { gap: 14px; }
+  .stage.k-line { gap: 3px; } .stage.k-line .px { width: 15px; height: 15px; }
+  .stage.k-dense { gap: 2px; } .stage.k-dense .px { width: 11px; height: 11px; border-radius: 3px; }
+  .stage.k-single .px { width: 100%; height: 44px; border-radius: 10px; }
+  .stage-cap { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin-top: 6px; }
+  .dt-modes { margin-top: 14px; width: 100%; display: flex; }
+  .dt-modes button { flex: 1; justify-content: center; }
+  .dt-sec { margin-top: 14px; }
+  .dt-sec > .eyebrow { margin-bottom: 8px; display: block; }
+  .swatches { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+  .swatch { width: 28px; height: 28px; border-radius: 50%; cursor: pointer; padding: 0; border: 2px solid transparent;
+    transition: transform .12s; flex-shrink: 0; }
+  .swatch:hover { transform: scale(1.12); }
+  .swatch.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  .fxgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 6px; }
+  .fxbtn { background: var(--card2); border: 1px solid var(--border); color: var(--text); border-radius: 10px;
+    padding: 8px 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: flex; flex-direction: column;
+    align-items: center; gap: 4px; }
+  .fxbtn .fi { height: 8px; width: 100%; border-radius: 4px; }
+  .fxbtn:hover { border-color: var(--border2); }
+  .fxbtn.active { border-color: var(--accent); background: var(--accent-soft); }
+  .fxbtn.warmfx.active { border-color: var(--warn); background: rgba(255,176,0,.12); }
+  .colrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .colrow .cw { position: relative; }
+  .colrow .cw button { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%; border: none;
+    background: var(--card3); color: var(--muted); font-size: 10px; cursor: pointer; line-height: 16px; display: none; }
+  .colrow .cw:hover button { display: block; }
+  .addcol { width: 32px; height: 32px; border-radius: 50%; border: 1px dashed var(--border2); background: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+  .param { display: grid; grid-template-columns: 78px 1fr 34px; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .param output { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+  .opts { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; }
+  .opts label { cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  .playrow { display: flex; gap: 8px; margin-top: 14px; position: sticky; bottom: -16px; background: var(--card);
+    padding: 12px 0 14px; margin-bottom: -14px; border-top: 1px solid var(--border); z-index: 2; }
+  .playrow .btn { flex: 1; }
+  .linkchips .chip { font-size: 12px; padding: 5px 10px; }
+
+  /* ================= SCENES ================= */
+  #scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .scene { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; cursor: pointer;
+    transition: transform .15s, border-color .15s; display: flex; flex-direction: column; }
+  .scene:hover { transform: translateY(-2px); border-color: var(--border2); }
+  .scene.playing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 8px 24px rgba(124,92,255,.25); }
+  .scene-art { height: 58px; position: relative; }
+  .scene-art .eq { position: absolute; right: 10px; bottom: 8px; display: none; gap: 3px; align-items: flex-end; height: 20px; }
+  .scene.playing .eq { display: flex; }
+  .eq span { width: 4px; background: rgba(255,255,255,.9); border-radius: 2px; animation: eq .9s ease-in-out infinite; }
+  .eq span:nth-child(2) { animation-delay: .2s } .eq span:nth-child(3) { animation-delay: .45s }
+  @keyframes eq { 0%,100% { height: 6px } 50% { height: 18px } }
+  .scene-body { padding: 10px 12px 12px; display: flex; flex-direction: column; flex: 1; }
+  .scene-name { font-weight: 600; font-size: 13.5px; }
+  .scene-desc { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.4; flex: 1;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .scene-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .scene-foot .btn { padding: 4px 9px !important; min-height: 28px; font-size: 11.5px !important; }
+  .playbtn { margin-left: auto; border: none; cursor: pointer; font-size: 12px; font-weight: 700;
+    padding: 6px 14px; border-radius: 20px; color: #fff; background: linear-gradient(90deg, var(--accent), #5b8cff); }
+  .scene.playing .playbtn { background: var(--card3); color: var(--text); }
+  .cat-label { grid-column: 1 / -1; margin-top: 6px; }
+  #builder-mini { margin-top: 10px; }
+
+  /* palette presets (builder) */
+  .pal-preset { display: inline-flex; align-items: center; gap: 6px; background: var(--card2); border: 1px solid var(--border);
+    color: var(--text); font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 20px; cursor: pointer; }
+  .pal-preset:hover, .pal-preset.sel { border-color: var(--accent); }
+  .pal-preset .dots { display: inline-flex; }
+  .pal-preset .dots i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-left: -4px; border: 1px solid rgba(255,255,255,.35); }
+  .pal-preset .dots i:first-child { margin-left: 0; }
+  #builder-palettes { display: flex; gap: 6px; flex-wrap: wrap; max-height: 92px; overflow: auto; }
+  .pal-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .strobe-banner { background: #2a1e00; border: 1px solid var(--warn); color: #ffd97a; border-radius: 12px;
+    padding: 10px 12px; font-size: 12.5px; line-height: 1.55; margin: 10px 0; }
+  .strobe-banner label { display: block; margin-top: 8px; cursor: pointer; }
+
+  /* ================= MUSIC ================= */
+  .syncbox { }
   #sync-track { font-size: 13px; margin: 10px 0; line-height: 1.5; }
   #sync-track img { width: 44px; height: 44px; border-radius: 8px; vertical-align: middle; margin-right: 10px; }
-
-  /* ---- presets ---- */
-  .preset { background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
-  .preset.fav { border-color: #ffb000; }
-  .preset-art { height: 86px; position: relative; background: var(--card2); }
+  .preset, .seq-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
+  .preset.fav, .seq-card.fav { border-color: rgba(255,176,0,.6); }
+  .preset-art { height: 64px; position: relative; background: var(--card2); }
+  .seq-card .preset-art { height: 44px; }
   .preset-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .preset-art .star { position: absolute; top: 8px; right: 10px; background: rgba(0,0,0,.55); border: none; color: #ffb000; font-size: 18px; cursor: pointer; border-radius: 50%; width: 32px; height: 32px; }
-  .preset-body { padding: 12px 14px 14px; }
-  .preset-name { font-weight: 600; font-size: 14px; }
-  .preset-meta { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
-  .tagchip { font-size: 11px; background: var(--card2); border: 1px solid var(--border); padding: 6px 12px; border-radius: 20px; color: var(--muted); cursor: pointer; }
-  .tagchip.sel { border-color: var(--accent); color: var(--text); }
-  .warn { color: #ffb000; font-size: 11px; font-weight: 600; }
-  .form select { background: var(--bg); border:1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 7px 8px; font-size: 13px; max-width: 100%; }
-  .form .row label { width: 96px; }
+  .preset-art .star { position: absolute; top: 6px; right: 8px; background: rgba(0,0,0,.5); border: none; color: var(--warn);
+    font-size: 16px; cursor: pointer; border-radius: 50%; width: 30px; height: 30px; }
+  .preset-body { padding: 10px 12px 12px; }
+  .preset-name { font-weight: 600; font-size: 13.5px; }
+  .preset-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+  .gfoot { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .gfoot .btn { padding: 4px 10px; min-height: 28px; font-size: 12px; }
 
-  /* ---- music bar (Music Assistant now playing) ---- */
-  #musicbar {
-    position: fixed; left: 50%; transform: translateX(-50%) translateY(120px); bottom: 76px;
-    background: var(--card2); border: 1px solid var(--accent2); border-radius: 30px;
-    padding: 10px 12px 10px 18px; display: flex; align-items: center; gap: 14px;
-    transition: transform .3s; z-index: 20; box-shadow: 0 12px 40px rgba(0,0,0,.5);
-    max-width: calc(100vw - 32px);
-  }
-  #musicbar.show { transform: translateX(-50%) translateY(0); }
-  #mb-track { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
-  #mb-stop { border:none; background:#ff5f6d; color:#fff; font-weight:700; font-size:12px;
-    border-radius: 20px; padding: 8px 16px; cursor:pointer; }
+  /* ================= SHOWS ================= */
+  #showcontrol-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .state-badge { font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border2);
+    background: var(--card2); color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
+  .state-badge.attract { color: var(--accent2); border-color: var(--accent2); box-shadow: 0 0 10px rgba(34,211,238,.3); }
+  .state-badge.show { color: #a993ff; border-color: var(--accent); box-shadow: 0 0 10px rgba(124,92,255,.45); }
+  .state-badge.unavail { color: var(--warn); border-color: var(--warn); }
+  .state-btn.sel { border-color: var(--accent); color: #fff; background: var(--accent); }
+  #rearm-btn { border: 1px solid var(--ok); background: var(--ok); color: #062b16; font-weight: 800; padding: 9px 18px; border-radius: 10px; cursor: pointer; }
+  .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .dash-card { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .dash-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); font-weight: 700; }
+  .dash-big { font-size: 17px; font-weight: 700; margin-top: 4px; line-height: 1.3; overflow-wrap: anywhere; text-transform: none; }
+  .dash-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.45; overflow-wrap: anywhere; }
+  .dash-controls { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+  .bigbtn { border: none; border-radius: 12px; cursor: pointer; font-size: 16px; font-weight: 800; padding: 14px 24px; min-height: 52px; min-width: 150px; }
+  .bigbtn.start { background: var(--ok); color: #062b16; }
+  .bigbtn.stop { background: var(--danger); color: #fff; }
+  .sched-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 12px 14px; }
+  .sched-card.disabled { opacity: .6; }
+  .sched-card .sched-name { font-weight: 600; font-size: 13.5px; }
+  .sched-card .sched-meta { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.6; }
+  .sched-card .sched-meta b { color: var(--text); font-weight: 600; }
+  .override-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  textarea.sched-ta { min-height: 50px; }
+  .show-item { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .show-item .row > label:first-child { width: 70px; }
 
-  /* ---- sequences & shows (Sprint 2) ---- */
-  .seq-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
-  .seq-card.fav { border-color: #ffb000; }
-  .seq-card .preset-art { height: 64px; }
-  .flash-warn { color: #ffb000; font-size: 11px; font-weight: 700; }
-  .seq-editor { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-top: 14px; }
-  .seq-editor .row label { width: 110px; }
-  .seq-editor input[type=text], .seq-editor input[type=number], .seq-editor select {
-    background: var(--bg); border: 1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 7px 8px; font-size: 13px; }
-  .seq-editor input[type=text] { flex: 1; min-width: 120px; }
-  .seq-editor input[type=number] { width: 76px; }
-  #seq-timeline { margin-top: 14px; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; padding: 10px; background: var(--bg); }
-  .tl-head { display: flex; margin-left: 0; margin-bottom: 6px; }
-  .tl-barlabels { position: relative; height: 18px; margin-left: 0; font-size: 10px; color: var(--muted); }
+  /* sequence editor */
+  .seq-editor .row > label:first-child { width: 100px; }
+  #seq-timeline { margin-top: 12px; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; padding: 10px; background: var(--bg); }
+  .tl-barlabels { position: relative; height: 18px; font-size: 10px; color: var(--muted); }
   .tl-barlabels span { position: absolute; transform: translateX(2px); white-space: nowrap; }
   .tl-track { border-top: 1px solid var(--border); padding: 8px 0; }
   .tl-track-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; font-size: 12px; }
-  .tl-track-head select, .tl-track-head input[type=number] {
-    background: var(--bg); border: 1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 5px 6px; font-size: 12px; }
+  .tl-track-head select, .tl-track-head input[type=number] { min-height: 30px; padding: 4px 6px; font-size: 12px; }
   .tl-track-head input[type=number] { width: 64px; }
   .tl-track-head .tname { font-weight: 600; font-size: 13px; min-width: 110px; }
-  .tl-lane { position: relative; height: 56px; border-radius: 8px; background: var(--card2); overflow: hidden; }
+  .tl-lane { position: relative; height: 52px; border-radius: 8px; background: var(--card2); overflow: hidden; }
   .tl-lane.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; }
   .tl-lane .beatgrid { position: absolute; inset: 0; pointer-events: none; }
-  .seq-step {
-    position: absolute; top: 6px; bottom: 6px; border-radius: 8px; cursor: grab;
-    border: 1px solid rgba(255,255,255,.35); overflow: hidden; font-size: 11px; font-weight: 600;
-    color: #fff; padding: 5px 8px; white-space: nowrap; text-overflow: ellipsis;
-    text-shadow: 0 1px 2px rgba(0,0,0,.6); user-select: none; touch-action: none;
-  }
-  .seq-step.sel { outline: 2px solid #fff; outline-offset: 0; z-index: 3; }
-  .seq-step.active-step { outline: 2px solid var(--accent2); box-shadow: 0 0 12px rgba(0,212,255,.6); z-index: 2; }
-  .seq-step .seq-resize {
-    position: absolute; right: 0; top: 0; bottom: 0; width: 12px; cursor: ew-resize;
-    background: rgba(255,255,255,.18);
-  }
-  .seq-step .seq-resize:hover { background: rgba(255,255,255,.45); }
-  #seq-playhead {
-    position: absolute; top: 0; bottom: 0; width: 2px; background: #ff3b3b; z-index: 5;
-    box-shadow: 0 0 8px rgba(255,59,59,.8); display: none; pointer-events: none;
-  }
-  #seq-playhead::before {
-    content: ""; position: absolute; top: -1px; left: -5px;
-    border: 6px solid transparent; border-top-color: #ff3b3b;
-  }
+  .seq-step { position: absolute; top: 6px; bottom: 6px; border-radius: 8px; cursor: grab; border: 1px solid rgba(255,255,255,.35);
+    overflow: hidden; font-size: 11px; font-weight: 600; color: #fff; padding: 5px 8px; white-space: nowrap; text-overflow: ellipsis;
+    text-shadow: 0 1px 2px rgba(0,0,0,.6); user-select: none; touch-action: none; }
+  .seq-step.sel { outline: 2px solid #fff; z-index: 3; }
+  .seq-step:focus { outline: 3px solid #fff; outline-offset: 1px; }
+  .seq-step.active-step { outline: 2px solid var(--accent2); box-shadow: 0 0 12px rgba(34,211,238,.6); z-index: 2; }
+  .seq-step .seq-resize { position: absolute; right: 0; top: 0; bottom: 0; width: 12px; cursor: ew-resize; background: rgba(255,255,255,.18); }
+  #seq-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #ff3b3b; z-index: 5; box-shadow: 0 0 8px rgba(255,59,59,.8); display: none; pointer-events: none; }
+  #seq-playhead::before { content: ""; position: absolute; top: -1px; left: -5px; border: 6px solid transparent; border-top-color: #ff3b3b; }
   .tl-wrap { position: relative; min-width: 640px; }
   .step-editor { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-top: 12px; }
-  .step-editor .row label { width: 110px; }
-  .step-editor input[type=text], .step-editor input[type=number], .step-editor select {
-    background: var(--bg); border: 1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 7px 8px; font-size: 13px; }
-  .step-editor input[type=number] { width: 76px; }
-  .pal-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
-  .pal-row input[type=color] { width: 34px; height: 34px; }
-  .show-item { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
-  .show-item .row label { width: 90px; }
-  .show-item input[type=text], .show-item select {
-    background: var(--bg); border: 1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 7px 8px; font-size: 13px; flex: 1; min-width: 100px; }
-  .dirty { color: #ffb000; font-size: 12px; font-weight: 600; }
+  .step-editor .row > label:first-child { width: 100px; }
+  .pal-row input[type=color] { width: 32px; height: 32px; }
 
-  /* ---- show control (Sprint 3) ---- */
-  #showcontrol { position: relative; }
-  #showcontrol-bar {
-    position: sticky; top: 58px; z-index: 15;
-    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-    padding: 12px 14px; margin-top: 14px;
-    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-    box-shadow: 0 8px 28px rgba(0,0,0,.45);
-  }
-  #showcontrol-bar .sc-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
-  .state-badge {
-    font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px;
-    border: 1px solid var(--border); background: var(--card2); color: var(--muted);
-    text-transform: uppercase; letter-spacing: .8px;
-  }
-  .state-badge.off { color: #8b98a9; }
-  .state-badge.attract { color: #00d4ff; border-color: #00d4ff; box-shadow: 0 0 10px rgba(0,212,255,.35); }
-  .state-badge.show { color: #7c5cff; border-color: var(--accent); box-shadow: 0 0 10px rgba(124,92,255,.45); }
-  .state-badge.unavail { color: #ffb000; border-color: #ffb000; }
-  .state-btn { padding: 8px 14px; font-size: 12px; }
-  .state-btn.sel { border-color: var(--accent); color: #fff; background: var(--accent); }
-  #estop-btn {
-    margin-left: auto; border: 2px solid #ff3b3b; background: #ff3b3b; color: #fff;
-    font-size: 15px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
-    padding: 12px 22px; border-radius: 12px; cursor: pointer;
-    box-shadow: 0 0 18px rgba(255,59,59,.5);
-  }
-  #estop-btn:hover { background: #ff2222; }
-  #estop-btn.armed {
-    background: #ffb000; border-color: #ffb000; color: #14100a;
-    animation: estop-pulse .6s ease-in-out infinite alternate;
-    box-shadow: 0 0 22px rgba(255,176,0,.7);
-  }
-  @keyframes estop-pulse { from { transform: scale(1); } to { transform: scale(1.05); } }
-  #estop-btn:disabled { opacity: .45; cursor: default; animation: none; }
-  #rearm-btn {
-    border: 2px solid #2ecc71; background: #2ecc71; color: #062b16;
-    font-size: 14px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
-    padding: 10px 20px; border-radius: 12px; cursor: pointer;
-  }
-  .sched-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; }
-  .sched-card.disabled { opacity: .6; }
-  .sched-card .sched-name { font-weight: 600; font-size: 14px; }
-  .sched-card .sched-meta { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.6; }
-  .sched-card .sched-meta b { color: var(--text); font-weight: 600; }
-  .form input[type=time], .form input[type=date], .form input[type=number],
-  .form input[type=password], .form input[type=url], .form input[type=text] {
-    background: var(--bg); border:1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 8px 10px; font-size: 13px; }
-  .form input[type=number] { width: 76px; }
-  .form input[type=time], .form input[type=date] { color-scheme: dark; }
-  .daypicks { display: flex; flex-wrap: wrap; gap: 6px 12px; }
-  .daypicks label { font-size: 13px; cursor: pointer; }
-  .err { color: #ff5f6d; font-size: 12px; font-weight: 600; }
-  .ok { color: #2ecc71; font-size: 12px; font-weight: 600; }
-  .kv { font-size: 13px; line-height: 1.7; }
-  .kv b { font-weight: 600; }
-  .override-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-  .override-row input[type=date] { background: var(--bg); border:1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 7px 8px; font-size: 13px; color-scheme: dark; }
-  .override-row select { background: var(--bg); border:1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 7px 8px; font-size: 13px; }
-  textarea.sched-ta {
-    background: var(--bg); border:1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 8px 10px; font-size: 13px; width: 100%;
-    min-height: 56px; font-family: inherit; resize: vertical;
-  }
-
-
-  /* ---- Sprint 4: nav, layout, scene builder, dashboard, reduced motion ---- */
-  #main-nav { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 20px 0;
-    max-width: 1060px; margin: 0 auto; }
-  #main-nav a { background: var(--card2); border: 1px solid var(--border); color: var(--text);
-    padding: 9px 14px; border-radius: 10px; cursor: pointer; font-size: 13px;
-    text-decoration: none; display: inline-block; }
-  #main-nav a:hover { border-color: var(--accent); }
-  #reduce-motion-toggle { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
-
-  /* Layout tab */
-  .layout-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-    padding: 10px; margin-top: 12px; }
-  #layout-canvas { width: 100%; height: auto; display: block; border-radius: 10px;
-    background: #0a0e14; touch-action: none; cursor: crosshair; }
+  /* ================= MAP ================= */
+  #layout-canvas { width: 100%; height: auto; display: block; border-radius: 10px; background: #070a0f; touch-action: none; cursor: crosshair; }
   #layout-canvas:focus { outline: 3px solid var(--accent2); outline-offset: 2px; }
-  .seq-step:focus { outline: 3px solid #fff; outline-offset: 1px; }
-  :focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
 
-  /* Scene builder */
-  #scene-builder .form input[type=text] { margin-bottom: 10px; }
-  .pal-preset { display: inline-flex; align-items: center; gap: 6px; background: var(--card2);
-    border: 1px solid var(--border); color: var(--text); font-size: 12px; font-weight: 600;
-    padding: 7px 12px; border-radius: 20px; cursor: pointer; min-height: 36px; }
-  .pal-preset:hover, .pal-preset.sel { border-color: var(--accent); }
-  .pal-preset .dots { display: inline-flex; }
-  .pal-preset .dots i { width: 14px; height: 14px; border-radius: 50%; display: inline-block;
-    margin-left: -4px; border: 1px solid rgba(255,255,255,.4); }
-  .pal-preset .dots i:first-child { margin-left: 0; }
-  .strobe-banner { background: #2a1e00; border: 2px solid #ffb000; color: #ffd97a;
-    border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.55; margin: 10px 0; }
-  .strobe-banner label { display: block; margin-top: 8px; font-size: 13px; cursor: pointer; }
-  .strobe-banner input[type=checkbox] { width: 18px; height: 18px; accent-color: #ffb000;
-    vertical-align: -3px; margin-right: 6px; }
+  /* ================= SETTINGS ================= */
+  .settings { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .settings-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: calc(var(--header-h) + 14px); }
+  .settings-nav button { text-align: left; background: none; border: none; color: var(--muted); font-weight: 600; font-size: 13.5px;
+    padding: 10px 12px; border-radius: 10px; cursor: pointer; display: flex; gap: 10px; align-items: center; }
+  .settings-nav button:hover { color: var(--text); background: var(--card); }
+  .settings-nav button[aria-selected="true"] { color: var(--text); background: var(--card2); }
+  .dev-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) minmax(0, 2.4fr); gap: 14px; align-items: center;
+    padding: 12px 0; border-top: 1px solid var(--border); }
+  .dev-row:first-child { border-top: none; }
+  .dev-row .dn b { display: block; font-size: 13.5px; }
+  .dev-row .dn span { font-size: 11.5px; color: var(--muted); }
+  .dev-cfg { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .dev-cfg select { min-width: 170px; }
+  .dev-cfg label { font-size: 12.5px; color: var(--muted); display: flex; gap: 5px; align-items: center; cursor: pointer; }
+  .manage-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .manage-row:first-child { border-top: none; }
+  .manage-row .mn { flex: 1; min-width: 0; }
+  .manage-row .mn b { font-size: 13.5px; }
+  .manage-row .mn div { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  /* Show-night dashboard */
-  #showcontrol-dashboard { background: #000; border: 2px solid var(--border); border-radius: 20px;
-    padding: 18px; margin-top: 14px; }
-  #showcontrol-dashboard h3 { font-size: 16px; margin-bottom: 14px; letter-spacing: .4px; }
-  .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-  .dash-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
-  .dash-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); }
-  .dash-big { font-size: 19px; font-weight: 700; margin-top: 6px; line-height: 1.3;
-    overflow-wrap: anywhere; }
-  .dash-sub { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.5;
-    overflow-wrap: anywhere; }
-  .dash-controls { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
-  .bigbtn { border: none; border-radius: 14px; cursor: pointer; font-size: 18px; font-weight: 800;
-    letter-spacing: .5px; padding: 18px 28px; min-height: 60px; min-width: 160px; }
-  .bigbtn.start { background: #2ecc71; color: #062b16; }
-  .bigbtn.stop { background: #ff3b3b; color: #fff; }
-  #share-guest-link-btn { min-height: 60px; font-size: 15px; padding: 12px 20px; }
+  /* ================= floating bars ================= */
+  .floatbar { position: fixed; left: 50%; transform: translateX(-50%) translateY(24px); opacity: 0; pointer-events: none; bottom: 16px;
+    background: rgba(24,31,45,.96); backdrop-filter: blur(10px); border: 1px solid var(--accent); border-radius: 30px;
+    padding: 8px 10px 8px 18px; display: flex; align-items: center; gap: 12px; transition: transform .3s, opacity .3s; z-index: 25;
+    box-shadow: 0 12px 40px rgba(0,0,0,.5); max-width: calc(100vw - 24px); }
+  .floatbar.show { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
+  #musicbar { border-color: var(--accent2); bottom: 72px; }
+  #np-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+  #nowplaying .speed { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+  #nowplaying input[type=range] { width: 90px; }
+  #np-stop, #mb-stop { border: none; background: var(--danger); color: #fff; font-weight: 700; font-size: 12px; border-radius: 20px; padding: 7px 14px; cursor: pointer; }
+  #mb-track { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+  footer { text-align: center; color: var(--faint); font-size: 11px; margin: 30px 0 10px; }
+  footer a { color: var(--muted); }
 
-  /* Reduced motion: kill CSS animation/transition everywhere, and the
-     canvas preview honours it in JS (static frame, no pulsing). */
-  body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after {
-    animation: none !important; transition: none !important; }
-  body.reduce-motion .eq span { animation: none !important; }
-  body.reduce-motion #estop-btn.armed { animation: none !important; }
+  /* reduced motion */
+  body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after { animation: none !important; transition: none !important; }
 
-  @media (max-width: 640px) {
-    .bigbtn { flex: 1 1 100%; }
-    #layout-canvas { min-height: 260px; }
+  /* ================= responsive ================= */
+  @media (max-width: 1080px) {
+    .split, .split.wide-side { grid-template-columns: minmax(0, 1fr) 360px; }
   }
-
+  @media (max-width: 900px) {
+    #tabs button .tl { display: none; }
+    #tabs button { padding: 0 12px; }
+    .split, .split.wide-side, .split.even { grid-template-columns: minmax(0, 1fr); }
+    .side-sticky { position: static; max-height: none; }
+    .settings { grid-template-columns: 1fr; }
+    .settings-nav { flex-direction: row; overflow-x: auto; position: static; }
+    .dev-row { grid-template-columns: 1fr; gap: 8px; }
+    /* lights detail becomes a bottom sheet */
+    #light-detail { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; max-height: 82vh; overflow: auto;
+      border-radius: 18px 18px 0 0; transform: translateY(105%); transition: transform .25s; box-shadow: 0 -10px 40px rgba(0,0,0,.6);
+      padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+    #light-detail.open { transform: none; }
+    #light-detail:not(.open) { visibility: hidden; transition: transform .25s, visibility 0s .25s; }
+    .dt-close { display: inline-flex; }
+  }
+  @media (max-width: 640px) {
+    /* no backdrop-filter here: it would make the fixed bottom tab bar
+       position itself relative to the header instead of the viewport */
+    header.app { gap: 10px; padding: 0 12px; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); }
+    .brand .bt { display: none; }
+    #tabs { position: fixed; left: 0; right: 0; bottom: 0; height: calc(58px + env(safe-area-inset-bottom)); background: rgba(11,14,20,.96);
+      backdrop-filter: blur(14px); border-top: 1px solid var(--border); justify-content: space-around; padding-bottom: env(safe-area-inset-bottom); z-index: 35; }
+    #tabs button { flex-direction: column; gap: 2px; font-size: 10.5px; border-bottom: none; border-top: 2px solid transparent; padding: 0 4px; flex: 1; }
+    #tabs button .tl { display: inline; }
+    #tabs button[aria-selected="true"] { border-top-color: var(--accent); }
+    #conn-text { display: none; }
+    main { padding: 12px 12px 0; }
+    body { padding-bottom: 150px; }
+    .floatbar { bottom: calc(68px + env(safe-area-inset-bottom)); }
+    #musicbar { bottom: calc(124px + env(safe-area-inset-bottom)); }
+    #lights { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .light { padding: 10px; }
+    .light .row { display: none; }
+    .light .bulb { display: none; }
+    #light-detail { bottom: calc(58px + env(safe-area-inset-bottom)); max-height: 74vh; }
+    .bigbtn { flex: 1 1 100%; }
+    #layout-canvas { min-height: 240px; }
+  }
 </style>
 </head>
 <body>
 
-<header>
-  <h1><img src="/favicon.svg" alt="" style="width:30px;height:30px;border-radius:8px;vertical-align:-6px;margin-right:6px"><span class="hue">Govee</span> Hue</h1>
-  <div id="conn"><span class="dot"></span><span id="conn-text">connecting…</span></div>
-  <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap" title="Turn off animations and pulsing previews"><input type="checkbox" id="reduce-motion-toggle"> Reduce motion</label>
-
-</header>
-<nav id="main-nav" aria-label="Sections">
-    <a href="#layout-section">🗺️ Layout</a>
-    <a href="#scene-builder">🎨 Scene builder</a>
-    <a href="#showcontrol-dashboard">🎛️ Show dashboard</a>
-    <a href="#sequences">🎬 Sequences</a>
-    <a href="#shows">🎭 Shows</a>
-    <a href="#sched-next-box">🗓️ Schedule</a>
+<header class="app">
+  <div class="brand"><img src="/favicon.svg" alt=""><span class="bt"><span class="hue">Govee</span> Hue</span></div>
+  <nav id="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="lights" aria-selected="true"><span class="ti">💡</span><span class="tl">Lights</span></button>
+    <button role="tab" data-tab="scenes" aria-selected="false"><span class="ti">🎨</span><span class="tl">Scenes</span></button>
+    <button role="tab" data-tab="music" aria-selected="false"><span class="ti">🎵</span><span class="tl">Music</span></button>
+    <button role="tab" data-tab="shows" aria-selected="false"><span class="ti">🎭</span><span class="tl">Shows</span></button>
+    <button role="tab" data-tab="map" aria-selected="false"><span class="ti">🗺️</span><span class="tl">Map</span></button>
+    <button role="tab" data-tab="settings" aria-selected="false"><span class="ti">⚙️</span><span class="tl">Settings</span></button>
   </nav>
-
+  <div class="hdr-right">
+    <div id="conn"><span class="dot"></span><span id="conn-text">connecting…</span></div>
+    <button id="estop-btn" onclick="emergencyStopTap()" title="Stops every scene, effect, sequence and show and lands a calm static colour">■ Emergency stop</button>
+  </div>
+</header>
 
 <main>
-  <h2><span class="emo"></span>Lights <span class="count" id="light-count">0</span></h2>
-  <div class="toolbar">
-    <button class="btn" onclick="rescan()">↻ Rescan network</button>
-    <button class="btn" onclick="allPower(true)">All on</button>
-    <button class="btn" onclick="allPower(false)">All off</button>
-  </div>
-  <div class="manual">
-    <input id="manual-ip" aria-label="Manual IP" placeholder="Manual IP (e.g. 192.168.10.61) — if multicast can't reach a light">
-    <input id="manual-name" aria-label="Name (optional)" placeholder="Name (optional)" style="max-width:180px">
-    <button class="btn" onclick="addManual()">Add</button>
-  </div>
-  <div style="height:14px"></div>
-  <div class="grid" id="lights"></div>
 
-  <h2>🏠 Rooms <span class="count" id="room-count">0</span></h2>
-  <div class="grid" id="rooms"></div>
-  <div class="form" id="room-form">
-    <h3 id="room-form-title">Add a room</h3>
-    <input type="text" id="room-name" aria-label="Room name" placeholder="Room name (e.g. Living Room)">
-    <div class="checks" id="room-checks"></div>
-    <button class="btn" onclick="saveSpace('room')">Save room</button>
-    <button class="btn" onclick="cancelSpaceEdit('room')" id="room-cancel" style="display:none">Cancel edit</button>
+<!-- ======================================================= LIGHTS -->
+<section class="tab-panel" data-tab="lights" role="tabpanel">
+  <div class="split">
+    <div>
+      <div class="panel-bar">
+        <div class="chips" id="light-filter" role="group" aria-label="Show lights in"></div>
+        <span class="sp"></span>
+        <span class="count" id="light-count" hidden>0</span>
+        <button class="btn sm" onclick="allPower(true)">All on</button>
+        <button class="btn sm" onclick="allPower(false)">All off</button>
+      </div>
+      <div id="groups" aria-label="Rooms and zones"><div id="rooms" style="display:contents"></div><div id="zones" style="display:contents"></div></div>
+      <div id="lights"></div>
+    </div>
+    <aside class="card side-sticky" id="light-detail" aria-label="Selected light"></aside>
+  </div>
+</section>
+
+<!-- ======================================================= SCENES -->
+<section class="tab-panel" data-tab="scenes" role="tabpanel" hidden>
+  <div class="split wide-side">
+    <div>
+      <div class="panel-bar">
+        <div class="chips" id="scene-filter" role="group" aria-label="Scene category"></div>
+        <span class="sp"></span>
+        <button class="btn sm" onclick="builderReset();showTab('scenes')">＋ New scene</button>
+      </div>
+      <div id="scenes"></div>
+    </div>
+
+    <section id="scene-builder" class="card side-sticky" aria-label="Visual scene builder">
+      <div class="form" id="builder-form">
+        <div class="card-head"><h3 id="builder-form-title">Build a scene — pick a palette and a pattern, no JSON</h3></div>
+        <input type="hidden" id="builder-editing-id" value="">
+        <input type="text" id="builder-name" placeholder="Scene name (e.g. Christmas Eve Glow)" style="width:100%">
+        <div class="row"><label for="builder-category">Category</label>
+          <select id="builder-category">
+            <option value="christmas">Christmas</option>
+            <option value="halloween">Halloween</option>
+            <option value="everyday">Everyday</option>
+          </select></div>
+        <div class="row"><label for="builder-pattern">Pattern</label>
+          <select id="builder-pattern"><option value="">Loading patterns…</option></select></div>
+        <div class="note" id="builder-pattern-desc">Pick a pattern to see what it does.</div>
+        <div class="note" id="builder-pattern-flags"></div>
+        <div class="strobe-banner" id="builder-strobe-warn" style="display:none">⚠️ <b>Flashing pattern.</b>
+          This pattern flashes. Strobe is opt-in only — it stays off by default and is capped
+          by the engine (4&nbsp;Hz default, 8&nbsp;Hz hard), and it auto-disables if beat lock is lost.
+          The scene will play <b>without</b> strobe unless you confirm below.
+          <label><input type="checkbox" id="builder-strobe-ack"> I understand this pattern flashes — allow it for this scene's preview and playback.</label></div>
+        <div class="dt-sec"><span class="eyebrow">Palette</span>
+          <div id="builder-palettes"></div></div>
+        <div class="pal-row" id="builder-colors"></div>
+        <div class="toolbar">
+          <button class="btn sm" onclick="builderAddColor()">＋ Colour</button>
+          <span class="note" style="margin-top:0">Up to 8 colours.</span></div>
+        <div class="param"><span>Speed</span>
+          <input type="range" id="builder-speed" min="0" max="100" value="60" oninput="$('builder-speed-v').textContent=(this.value/100).toFixed(2)"><output id="builder-speed-v">0.60</output></div>
+        <div class="param"><span>Intensity</span>
+          <input type="range" id="builder-intensity" min="0" max="100" value="80" oninput="$('builder-intensity-v').textContent=(this.value/100).toFixed(2)"><output id="builder-intensity-v">0.80</output></div>
+        <div class="dt-sec"><span class="eyebrow">Preview — your lights</span>
+          <div class="pix" id="builder-mini" aria-hidden="true"></div></div>
+        <div class="toolbar">
+          <button class="btn primary" id="builder-save-btn" onclick="builderSave()">💾 Save</button>
+          <button class="btn" id="builder-play-btn" onclick="builderPlayOnLights()">▶ Play on lights</button>
+          <button class="btn" id="builder-preview-btn" onclick="builderTogglePreview()">▶ Preview on layout</button>
+          <button class="btn ghost" id="builder-new-btn" onclick="builderReset()">Reset</button>
+          <button class="btn danger" id="builder-delete-btn" onclick="builderDelete()" style="display:none">Delete</button>
+        </div>
+        <div class="note" id="builder-status" aria-live="polite">The preview never drives the real lights. “Play on lights” starts the saved scene.</div>
+      </div>
+    </section>
+  </div>
+</section>
+
+<!-- ======================================================= MUSIC -->
+<section class="tab-panel" data-tab="music" role="tabpanel" hidden>
+  <div class="panel-bar">
+    <div class="subtabs" role="tablist" data-group="music">
+      <button role="tab" data-sub="live" aria-selected="true">Live sync</button>
+      <button role="tab" data-sub="presets" aria-selected="false">Presets <span class="count" id="preset-count">0</span></button>
+    </div>
   </div>
 
-  <h2>🗺️ Zones <span class="count" id="zone-count">0</span></h2>
-  <div class="grid" id="zones"></div>
-  <div class="form" id="zone-form">
-    <h3 id="zone-form-title">Add a zone</h3>
-    <input type="text" id="zone-name" aria-label="Zone name" placeholder="Zone name (e.g. Downstairs)">
-    <div class="checks" id="zone-checks"></div>
-    <button class="btn" onclick="saveSpace('zone')">Save zone</button>
-    <button class="btn" onclick="cancelSpaceEdit('zone')" id="zone-cancel" style="display:none">Cancel edit</button>
-    <div class="note">A light can belong to any combination of rooms and zones — nothing is
-      excluded. Deleting a room or zone never deletes lights.</div>
+  <div class="sub-panel" data-group="music" data-sub="live">
+    <div class="split even">
+      <div class="card syncbox">
+        <div class="card-head"><h3>🎧 Spotify sync</h3><span class="count" id="sync-count">off</span></div>
+        <div id="sync-status" class="note" style="margin-top:0">Checking Spotify…</div>
+        <div id="sync-track"></div>
+        <div class="row"><label for="sync-target">Target</label><select id="sync-target"></select></div>
+        <div class="row"><label for="sync-intensity">Intensity</label>
+          <select id="sync-intensity">
+            <option value="subtle">Subtle</option>
+            <option value="moderate" selected>Moderate</option>
+            <option value="high">High</option>
+            <option value="intense">Intense</option>
+          </select></div>
+        <div class="row"><label for="sync-palette">Palette</label>
+          <select id="sync-palette">
+            <option value="auto" selected>Auto — album art, else rotate</option>
+            <option value="Miami">Miami</option>
+            <option value="Nebula">Nebula</option>
+            <option value="Sunset">Sunset</option>
+            <option value="Ocean">Ocean</option>
+            <option value="Party">Party</option>
+          </select></div>
+        <div class="row"><label for="sync-brightness">Brightness</label>
+          <input type="range" id="sync-brightness" min="10" max="100" value="100"></div>
+        <div class="toolbar">
+          <button class="btn primary" id="sync-start-btn" onclick="syncStart()">▶ Start sync</button>
+          <button class="btn" onclick="syncStop()">■ Stop</button>
+        </div>
+        <div class="note">Colours follow your Spotify track and pause when playback pauses. Not beat-matched —
+          Spotify closed its audio-analysis API to new apps in November 2024. No microphone is used.</div>
+      </div>
+
+      <div class="card syncbox" id="autodj-box">
+        <div class="card-head"><h3>🤖 Auto-choreography</h3><span class="count" id="autodj-count">off</span></div>
+        <div id="autodj-unavailable" class="empty" style="display:none">Auto-choreography API unavailable — the auto-DJ endpoints are not responding yet.</div>
+        <div class="kv" id="autodj-status">Auto-DJ is off. Start it while a track is playing and the engine picks patterns from the track's energy curve — verse → pulse, chorus → chase, drop → buildup + flashes.</div>
+        <div class="kv" id="autodj-track" style="color:var(--muted)"></div>
+        <div class="kv" id="autodj-segments" style="color:var(--muted)"></div>
+        <div class="row"><label for="autodj-target">Target</label><select id="autodj-target"></select></div>
+        <div class="row"><label for="autodj-palette">Palette</label>
+          <select id="autodj-palette">
+            <option value="auto" selected>Party — default</option>
+            <option value="Miami">Miami</option>
+            <option value="Nebula">Nebula</option>
+            <option value="Sunset">Sunset</option>
+            <option value="Ocean">Ocean</option>
+            <option value="Party">Party</option>
+          </select></div>
+        <div class="row"><label for="autodj-bpm">BPM</label>
+          <input type="number" id="autodj-bpm" min="40" max="240" step="1" placeholder="Auto" style="width:110px"></div>
+        <div class="row"><label>Strobe</label>
+          <label style="font-size:13px"><input type="checkbox" id="autodj-strobe"> Allow strobe in auto-DJ (opt-in; capped at 4 Hz, 8 Hz hard)</label></div>
+        <div class="toolbar">
+          <button class="btn primary" id="autodj-start-btn" onclick="startAutoDJ()">▶ Start auto-DJ</button>
+          <button class="btn" onclick="stopAutoDJ()">■ Stop</button>
+        </div>
+      </div>
+    </div>
   </div>
 
+  <div class="sub-panel" data-group="music" data-sub="presets" hidden>
+    <div class="split">
+      <div>
+        <div class="panel-bar" id="preset-filters">
+          <button class="chip" id="pf-all" onclick="setPresetFilter(null,false)">All</button>
+          <button class="chip" id="pf-fav" onclick="setPresetFilter(null,true)">★ Favourites</button>
+          <span id="preset-tags" class="chips"></span>
+        </div>
+        <div class="grid" id="presets"></div>
+      </div>
+      <div class="card form side-sticky" id="preset-form">
+        <h3 id="preset-form-title">Add a preset</h3>
+        <input type="text" id="preset-name" aria-label="Preset name" placeholder="Preset name (e.g. Friday Night Kitchen)">
+        <div class="row"><label for="preset-playlist">Playlist</label><select id="preset-playlist"></select></div>
+        <div class="row"><label for="preset-player">Player</label><select id="preset-player"></select></div>
+        <div class="row"><label for="preset-scene">Scene</label><select id="preset-scene"></select></div>
+        <div class="row"><label for="preset-pattern">Pattern</label>
+          <select id="preset-pattern">
+            <option value="pulse">Pulse — brightness follows the music</option>
+            <option value="chase">Chase — a step per beat</option>
+            <option value="strobe">Strobe — flash on the beat ⚠️</option>
+            <option value="flashes">Flashes — accents only</option>
+            <option value="buildup">Buildup — ramp to the drop</option>
+          </select></div>
+        <div class="row"><label for="preset-palette">Palette</label><select id="preset-palette"></select></div>
+        <div class="row"><label for="preset-target">Target</label><select id="preset-target"></select></div>
+        <div class="row"><label for="preset-bpm">BPM</label>
+          <input type="number" id="preset-bpm" min="40" max="240" step="1" placeholder="Optional" style="width:110px"></div>
+        <div class="row"><label>Strobe</label>
+          <label style="font-size:13px"><input type="checkbox" id="preset-strobe"> Enable strobe (opt-in; capped at 4 Hz, 8 Hz hard)</label></div>
+        <input type="text" id="preset-tags-input" aria-label="Tags, comma-separated" placeholder="Tags, comma-separated (e.g. party, kitchen)" style="width:100%;margin-top:10px">
+        <div class="toolbar">
+          <button class="btn primary" onclick="savePreset()">Save preset</button>
+          <button class="btn" onclick="cancelPresetEdit()" id="preset-cancel" style="display:none">Cancel edit</button>
+        </div>
+        <div class="note">A preset starts its playlist on its Music Assistant player and its light show together.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= SHOWS -->
+<section class="tab-panel" data-tab="shows" role="tabpanel" hidden>
+  <div class="panel-bar">
+    <div class="subtabs" role="tablist" data-group="shows">
+      <button role="tab" data-sub="tonight" aria-selected="true">Tonight <span class="count" id="showstate-count">—</span></button>
+      <button role="tab" data-sub="shows" aria-selected="false">Shows <span class="count" id="show-count">0</span></button>
+      <button role="tab" data-sub="sequences" aria-selected="false">Sequences <span class="count" id="seq-count">0</span></button>
+      <button role="tab" data-sub="schedule" aria-selected="false">Schedule <span class="count" id="sched-count">0</span></button>
+    </div>
+  </div>
+
+  <!-- Tonight -->
+  <div class="sub-panel" data-group="shows" data-sub="tonight" id="showcontrol">
+    <div class="card" id="showcontrol-dashboard" aria-label="Show-night dashboard">
+      <div id="showcontrol-bar">
+        <span class="eyebrow">Show state</span>
+        <span class="state-badge off" id="showstate-badge">off</span>
+        <button class="btn state-btn" id="showstate-btn-off" onclick="setShowState('off')">Off</button>
+        <button class="btn state-btn" id="showstate-btn-attract" onclick="setShowState('attract')">Attract</button>
+        <button class="btn state-btn" id="showstate-btn-show" onclick="setShowState('show')">Show</button>
+      </div>
+      <div class="note" id="showstate-note">Show state unknown — checking…</div>
+      <div class="dash-controls">
+        <button class="bigbtn start" id="dash-start-btn" onclick="dashStartShow()">▶ Start show</button>
+        <button class="bigbtn stop" id="dash-stop-btn" onclick="dashStopShow()">■ Stop show</button>
+        <button class="btn" id="share-guest-link-btn" onclick="shareGuestLink()">🔗 Share guest link</button>
+      </div>
+      <div class="note" id="guest-link-status" aria-live="polite"></div>
+      <div id="estop-status" class="note" style="display:none"></div>
+      <div class="toolbar" id="rearm-row" style="display:none">
+        <button id="rearm-btn" onclick="rearmSchedule()">↻ Re-arm schedule</button>
+        <span class="note" style="margin-top:0">Re-arming re-enables the schedule so the next run can start. The show state stays off until you set it above.</span>
+      </div>
+      <h3 style="font-size:14px;margin:18px 0 10px">🌙 Show-night dashboard</h3>
+      <div class="dash-grid">
+        <div class="dash-card"><div class="dash-label">Now playing</div>
+          <div class="dash-big" id="dash-now">—</div><div class="dash-sub" id="dash-now-sub">Checking…</div></div>
+        <div class="dash-card"><div class="dash-label">Up next</div>
+          <div class="dash-big" id="dash-next">—</div><div class="dash-sub" id="dash-next-sub">Checking…</div></div>
+        <div class="dash-card"><div class="dash-label">Lights</div>
+          <div class="dash-big" id="dash-lights">—</div><div class="dash-sub" id="dash-lights-sub">Checking…</div></div>
+        <div class="dash-card"><div class="dash-label">Schedule</div>
+          <div class="dash-big" id="dash-sched">—</div><div class="dash-sub" id="dash-sched-sub">Checking…</div></div>
+        <div class="dash-card"><div class="dash-label">Show state</div>
+          <div class="dash-big" id="dash-state">—</div><div class="dash-sub" id="dash-state-sub">Checking…</div></div>
+      </div>
+      <div class="note" id="dash-updated"></div>
+    </div>
+  </div>
+
+  <!-- Shows -->
+  <div class="sub-panel" data-group="shows" data-sub="shows" hidden>
+    <div class="split">
+      <div>
+        <div id="show-unavailable" class="empty" style="display:none">Shows API unavailable — the show endpoints are not responding yet.</div>
+        <div class="note" id="show-status-line" style="margin:0 0 10px">No show running.</div>
+        <div class="grid" id="shows"></div>
+      </div>
+      <div class="card form side-sticky" id="show-form">
+        <h3 id="show-form-title">New show</h3>
+        <input type="text" id="show-name" aria-label="Show name" placeholder="Show name (e.g. Christmas Eve Loop)">
+        <div class="row"><label>Loop</label>
+          <label style="font-size:13px"><input type="checkbox" id="show-loop" checked> Loop the show</label></div>
+        <input type="text" id="show-tags-input" aria-label="Tags, comma-separated" placeholder="Tags, comma-separated" style="width:100%;margin:10px 0">
+        <div id="show-items"></div>
+        <div class="toolbar">
+          <button class="btn" onclick="addShowItem()">＋ Add item</button>
+          <button class="btn primary" onclick="saveShow()">Save show</button>
+          <button class="btn" onclick="cancelShowEdit()" id="show-cancel" style="display:none">Cancel edit</button>
+        </div>
+        <div class="note">Each item plays one sequence, optionally with a song (Music Assistant URI / name / player). Items play in order; a looping show starts again at the top.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sequences -->
+  <div class="sub-panel" data-group="shows" data-sub="sequences" hidden>
+    <div id="seq-unavailable" class="empty" style="display:none">Sequences API unavailable — the sequencer endpoints are not responding yet.</div>
+    <div class="panel-bar">
+      <button class="btn primary sm" onclick="newSequence()">＋ New sequence</button>
+      <button class="btn sm" onclick="$('seq-import-file').click()">⇪ Import JSON</button>
+      <input type="file" id="seq-import-file" accept=".json,application/json" style="display:none" onchange="importSequenceFile(this)">
+      <span class="sp"></span>
+      <select id="seq-tag-filter" aria-label="Filter sequences by tag" onchange="setSeqFilter(this.value, seqFilter.favorite)"><option value="">All tags</option></select>
+      <button class="chip" id="seq-fav-toggle" onclick="setSeqFilter(seqFilter.tag, !seqFilter.favorite)">☆ Favourites only</button>
+    </div>
+    <div class="card seq-editor" id="seq-editor" style="display:none;margin-bottom:14px">
+      <div class="card-head"><h3 id="seq-editor-title">Sequence editor</h3><span class="dirty" id="seq-dirty" style="display:none">● Unsaved changes</span><span class="sp"></span>
+        <button class="btn sm ghost" onclick="closeSeqEditor()">✕ Close</button></div>
+      <div class="row" style="margin-top:0"><label for="seq-name">Name</label><input type="text" id="seq-name" placeholder="Sequence name" oninput="seqDirty()">
+        <label style="width:auto;font-size:12px;color:var(--muted)" for="seq-bpm">BPM</label><input type="number" id="seq-bpm" min="40" max="240" step="1" placeholder="—" oninput="seqDirty()">
+        <label style="width:auto;font-size:12px;color:var(--muted)" for="seq-bars">Bars</label><input type="number" id="seq-bars" min="1" max="256" step="1" value="32" oninput="seqDirty()">
+        <label style="width:auto;font-size:12px;color:var(--muted)"><input type="checkbox" id="seq-fav" onchange="seqDirty()"> Favourite</label></div>
+      <div class="row"><label for="seq-tags-input">Tags</label><input type="text" id="seq-tags-input" aria-label="Tags, comma-separated" placeholder="Tags, comma-separated" oninput="seqDirty()"></div>
+      <div class="toolbar">
+        <button class="btn primary" onclick="saveSequence()">💾 Save</button>
+        <button class="btn" onclick="playEditingSequence()">▶ Play</button>
+        <button class="btn" onclick="stopSequence()">■ Stop</button>
+        <select id="seq-trans-type" aria-label="Transition type" title="Transition type">
+          <option value="crossfade" selected>Crossfade</option>
+          <option value="cut">Cut</option>
+        </select>
+        <select id="seq-trans-beats" aria-label="Transition length in beats" title="Transition length in beats">
+          <option value="1">1 beat</option>
+          <option value="2" selected>2 beats</option>
+          <option value="3">3 beats</option>
+          <option value="4">4 beats</option>
+        </select>
+        <button class="btn" onclick="addSeqTrack()">＋ Track</button>
+      </div>
+      <div class="note" id="seq-play-warn" style="display:none">⚠️ This sequence uses a flashing pattern without strobe opt-in. It will play without strobe unless you tick the strobe box on that step. Strobe is never enabled silently.</div>
+      <div class="note" id="seq-status-line">Not playing.</div>
+      <div id="seq-timeline"><div class="tl-wrap" id="seq-tl-wrap"></div></div>
+      <div class="note">Drag a step to move it (snaps to beats) · drag its right edge to resize (snaps to bars) · drag between tracks to move it · click to edit · double-click empty lane space to add a step.</div>
+      <div class="step-editor" id="seq-step-editor" style="display:none"></div>
+    </div>
+    <div class="grid" id="sequences"></div>
+  </div>
+
+  <!-- Schedule -->
+  <div class="sub-panel" data-group="shows" data-sub="schedule" hidden>
+    <div id="sched-unavailable" class="empty" style="display:none">Schedule API unavailable — the scheduler endpoints are not responding yet.</div>
+    <div class="split wide-side">
+      <div>
+        <div class="card syncbox" id="sched-next-box" style="margin-bottom:12px">
+          <div class="kv" id="sched-next">Next run: checking…</div>
+          <div class="toolbar">
+            <button class="btn sm" onclick="schedEnableAll()">Enable all</button>
+            <button class="btn sm" onclick="schedDisableAll()">Disable all</button>
+            <button class="btn sm" onclick="loadNextRun()">↻ Refresh</button>
+          </div>
+        </div>
+        <div class="grid" id="schedules"></div>
+      </div>
+      <div class="card form side-sticky" id="sched-form">
+        <h3 id="sched-form-title">Add a schedule entry</h3>
+        <input type="text" id="sched-name" aria-label="Entry name" placeholder="Entry name (e.g. December evenings)">
+        <div class="row"><label for="sched-show">Show</label><select id="sched-show"></select></div>
+        <div class="row"><label>Enabled</label>
+          <label style="font-size:13px"><input type="checkbox" id="sched-enabled" checked> Run on schedule</label></div>
+        <div class="row"><label for="sched-start-type">Start</label>
+          <select id="sched-start-type" onchange="schedTypeChanged('start')" style="flex:0 1 auto;min-width:0">
+            <option value="time" selected>Fixed time</option>
+            <option value="sunset">Sunset</option>
+          </select>
+          <input type="time" id="sched-start-time" value="17:30">
+          <span id="sched-start-offset-row" style="display:none;font-size:12px;color:var(--muted)">offset
+            <input type="number" id="sched-start-offset" aria-label="Start offset in minutes" min="-180" max="180" step="5" value="30" title="Minutes after sunset (negative = before)"> min</span></div>
+        <div class="row"><label for="sched-stop-type">Stop</label>
+          <select id="sched-stop-type" onchange="schedTypeChanged('stop')" style="flex:0 1 auto;min-width:0">
+            <option value="time" selected>Fixed time</option>
+            <option value="sunset">Sunset</option>
+          </select>
+          <input type="time" id="sched-stop-time" value="22:00">
+          <span id="sched-stop-offset-row" style="display:none;font-size:12px;color:var(--muted)">offset
+            <input type="number" id="sched-stop-offset" aria-label="Stop offset in minutes" min="-180" max="180" step="5" value="60" title="Minutes after sunset (negative = before)"> min</span></div>
+        <div class="row"><label>Days</label>
+          <span class="daypicks" id="sched-days">
+            <label><input type="checkbox" value="0"> Sun</label>
+            <label><input type="checkbox" value="1"> Mon</label>
+            <label><input type="checkbox" value="2"> Tue</label>
+            <label><input type="checkbox" value="3"> Wed</label>
+            <label><input type="checkbox" value="4"> Thu</label>
+            <label><input type="checkbox" value="5"> Fri</label>
+            <label><input type="checkbox" value="6"> Sat</label>
+          </span>
+          <button class="btn sm" onclick="schedDaysAll()">Every day</button></div>
+        <div class="row"><label for="sched-date-from">Date range</label>
+          <input type="date" id="sched-date-from" aria-label="First date" title="First date (optional)">
+          <span style="font-size:13px;color:var(--muted)">to</span>
+          <input type="date" id="sched-date-to" aria-label="Last date" title="Last date (optional)"></div>
+        <details style="margin-top:12px">
+          <summary style="cursor:pointer;font-size:13px;color:var(--muted)">Blackout dates &amp; overrides</summary>
+          <textarea class="sched-ta" id="sched-blackouts" aria-label="Blackout dates, one per line" placeholder="Blackout dates, one per line, YYYY-MM-DD — the show will not run on these dates" style="margin-top:10px"></textarea>
+          <div class="row"><label>Overrides</label>
+            <button class="btn sm" onclick="addSchedOverride()">＋ Add override</button></div>
+          <div id="sched-overrides" style="margin-top:8px"></div>
+          <div class="note">Overrides apply to a single date: <b>skip</b> cancels that day's run,
+            <b>start</b> forces a run, <b>stop</b> forces a stop. Sunset times come from the bridge's sun-times source.</div>
+        </details>
+        <div class="toolbar">
+          <button class="btn primary" onclick="saveSchedule()">Save entry</button>
+          <button class="btn" onclick="cancelSchedEdit()" id="sched-cancel" style="display:none">Cancel edit</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= MAP -->
+<section class="tab-panel" data-tab="map" role="tabpanel" hidden>
   <section id="layout-section" aria-label="House layout">
-  <h2>🗺️ Layout <span class="count" id="layout-count">0</span></h2>
-  <div class="note">Drag a light onto the house / yard outline — drop it and it joins that
-    zone. Tap a zone region to select it. Markers show the live colour the bridge is
-    sending right now (polls <b>/api/preview</b> every 500&nbsp;ms while this section is
-    on screen). On a phone, drag with one finger; with a keyboard, focus the canvas
-    and use the arrow keys to move the selected light (Shift = 5 units, saved on key-up).</div>
-  <div class="layout-wrap">
-    <canvas id="layout-canvas" width="1000" height="600" tabindex="0" role="application"
-      aria-label="House layout canvas. Arrow keys move the selected light; Shift moves it 5 units."></canvas>
-  </div>
-  <div class="kv" id="layout-preview-source" style="margin-top:10px">Live preview: waiting for the bridge…</div>
-  <div class="kv" id="layout-selected" aria-live="polite">Tap a light or a zone region to select it.</div>
-  <div class="toolbar">
-    <button class="btn" onclick="loadLayout()">↻ Reload layout</button>
-    <button class="btn" onclick="saveLayout()">💾 Save layout</button>
-  </div>
-  <div class="form" id="layout-bg-form">
-    <h3>Background photo</h3>
-    <div class="note">Upload a photo of your house and it becomes the canvas
-      background — draw your zone regions right over it. The photo is stored
-      on the bridge and survives restarts. It is stretched to fill the canvas,
-      so positions on the photo line up with the 0–100 layout coordinates.</div>
-    <div class="row">
-      <input type="file" id="layout-bg-file" accept="image/jpeg,image/png,image/webp">
-      <button class="btn" onclick="uploadLayoutBackground()">Upload photo</button>
-      <button class="btn" onclick="removeLayoutBackground()">Remove photo</button>
+  <div class="split">
+    <div class="card" style="padding:10px">
+      <canvas id="layout-canvas" width="1000" height="600" tabindex="0" role="application"
+        aria-label="House layout canvas. Arrow keys move the selected light; Shift moves it 5 units."></canvas>
+      <div class="kv" id="layout-preview-source" style="margin:8px 4px 0;color:var(--muted);font-size:12px">Live preview: waiting for the bridge…</div>
     </div>
-    <div class="kv" id="layout-bg-status" aria-live="polite"></div>
-  </div>
-  <div class="form" id="layout-zone-form">
-    <h3 id="layout-zone-form-title">Add a zone region</h3>
-    <input type="hidden" id="layout-editing-region" value="">
-    <input type="text" id="layout-zone-name" placeholder="Region name (e.g. Front yard)">
-    <div class="row"><label for="layout-zone-link">Zone</label>
-      <select id="layout-zone-link"><option value="">No zone (region only)</option></select></div>
-    <div class="row"><label for="layout-zone-x">X</label>
-      <input type="number" id="layout-zone-x" min="0" max="100" value="10">
-      <label style="width:auto">Y</label>
-      <input type="number" id="layout-zone-y" min="0" max="100" value="10">
-      <label style="width:auto">W</label>
-      <input type="number" id="layout-zone-w" min="0" max="100" value="30">
-      <label style="width:auto">H</label>
-      <input type="number" id="layout-zone-h" min="0" max="100" value="20"></div>
-    <div class="toolbar" style="margin-top:0">
-      <button class="btn" onclick="saveLayoutRegion()">Save region</button>
-      <button class="btn" onclick="deleteLayoutRegion()" id="layout-zone-delete" style="display:none">Delete region</button>
-      <button class="btn" onclick="cancelLayoutRegionEdit()">Cancel</button>
+    <div class="side-sticky stack">
+      <div class="card">
+        <div class="card-head"><h3>Layout</h3><span class="count" id="layout-count">0</span><span class="sp"></span>
+          <button class="btn sm" onclick="loadLayout()">↻</button>
+          <button class="btn sm primary" onclick="saveLayout()">💾 Save</button></div>
+        <div class="kv" id="layout-selected" aria-live="polite">Tap a light or a zone region to select it.</div>
+        <div class="note">Drag a light onto the house outline — drop it and it joins that zone. Markers show the live
+          colour the bridge is sending. With a keyboard, focus the canvas and use the arrow keys (Shift = 5 units).</div>
+      </div>
+      <div class="card form" id="layout-zone-form">
+        <h3 id="layout-zone-form-title">Add a zone region</h3>
+        <input type="hidden" id="layout-editing-region" value="">
+        <input type="text" id="layout-zone-name" placeholder="Region name (e.g. Front yard)">
+        <div class="row" style="margin-top:0"><label for="layout-zone-link">Zone</label>
+          <select id="layout-zone-link"><option value="">No zone (region only)</option></select></div>
+        <div class="row"><label title="x, y, width, height">Box x·y·w·h</label>
+          <input type="number" id="layout-zone-x" min="0" max="100" value="10" aria-label="X" title="X" style="width:52px">
+          <input type="number" id="layout-zone-y" min="0" max="100" value="10" aria-label="Y" title="Y" style="width:52px">
+          <input type="number" id="layout-zone-w" min="0" max="100" value="30" aria-label="Width" title="W" style="width:52px">
+          <input type="number" id="layout-zone-h" min="0" max="100" value="20" aria-label="Height" title="H" style="width:52px"></div>
+        <div class="toolbar">
+          <button class="btn sm primary" onclick="saveLayoutRegion()">Save region</button>
+          <button class="btn sm danger" onclick="deleteLayoutRegion()" id="layout-zone-delete" style="display:none">Delete</button>
+          <button class="btn sm" onclick="cancelLayoutRegionEdit()">Cancel</button>
+        </div>
+        <div class="note">x / y / w / h in 0–100 layout units. Polygon regions display and can be selected, but not reshaped here.</div>
+      </div>
     </div>
-    <div class="note">Regions created here are rectangles (x / y / w / h in 0–100 layout
-      units). Polygon regions from the bridge still display and can be selected, but
-      cannot be reshaped in this UI.</div>
   </div>
   </section>
+</section>
 
-  <h2>🎵 Spotify Sync <span class="count" id="sync-count">off</span></h2>
-  <div class="syncbox">
-    <div id="sync-status" class="note">Checking Spotify…</div>
-    <div id="sync-track"></div>
-    <div class="row"><label for="sync-target">Target</label>
-      <select id="sync-target"></select></div>
-    <div class="row"><label for="sync-intensity">Intensity</label>
-      <select id="sync-intensity">
-        <option value="subtle">Subtle</option>
-        <option value="moderate" selected>Moderate</option>
-        <option value="high">High</option>
-        <option value="intense">Intense</option>
-      </select></div>
-    <div class="row"><label for="sync-palette">Palette</label>
-      <select id="sync-palette">
-        <option value="auto" selected>Auto — album art, else rotate</option>
-        <option value="Miami">Miami</option>
-        <option value="Nebula">Nebula</option>
-        <option value="Sunset">Sunset</option>
-        <option value="Ocean">Ocean</option>
-        <option value="Party">Party</option>
-      </select></div>
-    <div class="row"><label for="sync-brightness">Brightness</label>
-      <input type="range" id="sync-brightness" min="10" max="100" value="100"></div>
-    <div class="toolbar">
-      <button class="btn" id="sync-start-btn" onclick="syncStart()">▶ Start sync</button>
-      <button class="btn" onclick="syncStop()">■ Stop sync</button>
-      <button class="btn" id="sync-login-btn" onclick="syncLogin()">Connect Spotify</button>
-      <button class="btn" id="sync-logout-btn" onclick="syncDisconnect()" style="display:none">Disconnect</button>
-    </div>
-    <div class="note">Sync follows your Spotify playback: colours change with the track
-      and motion pauses when playback pauses. It is <b>not</b> beat-matched —
-      Spotify closed its audio-analysis API to new apps in November 2024, so
-      no tempo or beat grid is available. No microphone is used.</div>
-  </div>
+<!-- ======================================================= SETTINGS -->
+<section class="tab-panel" data-tab="settings" role="tabpanel" hidden>
+  <div class="settings">
+    <nav class="settings-nav subtabs-v" role="tablist" data-group="settings" aria-label="Settings sections">
+      <button role="tab" data-sub="devices" aria-selected="true">💡 Devices</button>
+      <button role="tab" data-sub="spaces" aria-selected="false">🏠 Rooms &amp; zones</button>
+      <button role="tab" data-sub="services" aria-selected="false">🎵 Music services</button>
+      <button role="tab" data-sub="mapbg" aria-selected="false">🖼️ Map photo</button>
+      <button role="tab" data-sub="display" aria-selected="false">🖥️ Display &amp; about</button>
+    </nav>
+    <div>
+      <!-- Devices -->
+      <div class="sub-panel stack" data-group="settings" data-sub="devices">
+        <div class="card">
+          <div class="card-head"><h3>Find lights</h3><span class="sp"></span>
+            <button class="btn sm" onclick="rescan()">↻ Rescan network</button></div>
+          <div class="row" style="margin-top:0">
+            <input id="manual-ip" type="text" aria-label="Manual IP" placeholder="Manual IP (e.g. 192.168.10.61)">
+            <input id="manual-name" type="text" aria-label="Name (optional)" placeholder="Name (optional)">
+            <button class="btn" onclick="addManual()">Add by IP</button>
+          </div>
+          <div class="note">No lights? Enable <b>LAN Control</b> in the Govee Home app (device → settings gear → LAN Control), then rescan.
+            Add lights on another subnet by IP.</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Light layout per fixture</h3></div>
+          <div class="note" style="margin-top:0;margin-bottom:6px">Tell the bridge which fixtures hold several individually-coloured lights —
+            ground lights (8), spotlight kits (4), permanent lights (up to 120) — and it shows each light separately and
+            unlocks chases, comets and painting per light. Press <b>Identify</b>: the first light turns
+            <b style="color:#ff5f5f">red</b> and the last <b style="color:#6b8cff">blue</b>. If they are the wrong way round, tick
+            <b>Reverse</b>. Per-light control uses Govee's undocumented DreamView LAN command and does not work on every model.</div>
+          <div id="seg-config-list"></div>
+        </div>
+      </div>
 
-  <div id="scenes"></div>
-  <section id="scene-builder" aria-label="Visual scene builder">
-  <h2>🎨 Scene builder</h2>
-  <div class="form" id="builder-form">
-    <h3 id="builder-form-title">Build a scene — pick a palette and a pattern, no JSON</h3>
-    <input type="hidden" id="builder-editing-id" value="">
-    <input type="text" id="builder-name" placeholder="Scene name (e.g. Christmas Eve Glow)">
-    <div class="row"><label for="builder-category">Category</label>
-      <select id="builder-category">
-        <option value="christmas">Christmas</option>
-        <option value="halloween">Halloween</option>
-        <option value="everyday">Everyday</option>
-      </select></div>
-    <div class="row"><label for="builder-pattern">Pattern</label>
-      <select id="builder-pattern"><option value="">Loading patterns…</option></select></div>
-    <div class="note" id="builder-pattern-desc">Pick a pattern to see what it does.</div>
-    <div class="note" id="builder-pattern-flags"></div>
-    <div class="strobe-banner" id="builder-strobe-warn" style="display:none">⚠️ <b>Flashing pattern.</b>
-      This pattern flashes. Strobe is opt-in only — it stays off by default and is capped
-      by the engine (4&nbsp;Hz default, 8&nbsp;Hz hard), and it auto-disables if beat lock is lost.
-      The scene will play <b>without</b> strobe unless you confirm below.
-      <label><input type="checkbox" id="builder-strobe-ack"> I understand this pattern flashes — allow it for this scene's preview and playback.</label></div>
-    <div class="row"><label>Palette</label>
-      <span id="builder-palettes" style="display:flex;gap:8px;flex-wrap:wrap"></span></div>
-    <div class="pal-row" id="builder-colors"></div>
-    <div class="toolbar" style="margin-top:0">
-      <button class="btn" onclick="builderAddColor()">＋ Colour</button>
-      <span class="note" style="margin-top:0">Up to 8 colours. Tap a swatch to change it.</span></div>
-    <div class="row"><label for="builder-speed">Speed</label>
-      <input type="range" id="builder-speed" min="0" max="100" value="60" oninput="$('builder-speed-v').textContent=(this.value/100).toFixed(2)"> <span id="builder-speed-v">0.60</span></div>
-    <div class="row"><label for="builder-intensity">Intensity</label>
-      <input type="range" id="builder-intensity" min="0" max="100" value="80" oninput="$('builder-intensity-v').textContent=(this.value/100).toFixed(2)"> <span id="builder-intensity-v">0.80</span></div>
-    <div class="toolbar">
-      <button class="btn" id="builder-preview-btn" onclick="builderTogglePreview()">▶ Preview on layout</button>
-      <button class="btn" id="builder-save-btn" onclick="builderSave()">💾 Save scene</button>
-      <button class="btn" id="builder-play-btn" onclick="builderPlayOnLights()">▶ Play on lights</button>
-      <button class="btn" id="builder-new-btn" onclick="builderReset()">＋ New scene</button>
-      <button class="btn danger" id="builder-delete-btn" onclick="builderDelete()" style="display:none">Delete custom scene</button>
-    </div>
-    <div class="note" id="builder-status" aria-live="polite">Preview animates on the layout
-      canvas only — it never drives the real lights. “Play on lights” starts the saved scene.</div>
-  </div>
-  </section>
+      <!-- Rooms & zones -->
+      <div class="sub-panel" data-group="settings" data-sub="spaces" hidden>
+        <div class="split even">
+          <div class="stack">
+            <div class="card">
+              <div class="card-head"><h3>Rooms</h3><span class="count" id="room-count">0</span></div>
+              <div id="room-manage"></div>
+            </div>
+            <div class="card form" id="room-form">
+              <h3 id="room-form-title">Add a room</h3>
+              <input type="text" id="room-name" aria-label="Room name" placeholder="Room name (e.g. Living Room)">
+              <div class="checks" id="room-checks"></div>
+              <button class="btn primary" onclick="saveSpace('room')">Save room</button>
+              <button class="btn" onclick="cancelSpaceEdit('room')" id="room-cancel" style="display:none">Cancel edit</button>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="card">
+              <div class="card-head"><h3>Zones</h3><span class="count" id="zone-count">0</span></div>
+              <div id="zone-manage"></div>
+            </div>
+            <div class="card form" id="zone-form">
+              <h3 id="zone-form-title">Add a zone</h3>
+              <input type="text" id="zone-name" aria-label="Zone name" placeholder="Zone name (e.g. Downstairs)">
+              <div class="checks" id="zone-checks"></div>
+              <button class="btn primary" onclick="saveSpace('zone')">Save zone</button>
+              <button class="btn" onclick="cancelSpaceEdit('zone')" id="zone-cancel" style="display:none">Cancel edit</button>
+              <div class="note">A light can be in any combination of rooms and zones. Deleting a room or zone never deletes lights.</div>
+            </div>
+          </div>
+        </div>
+      </div>
 
+      <!-- Music services -->
+      <div class="sub-panel stack" data-group="settings" data-sub="services" hidden>
+        <div class="card">
+          <div class="card-head"><h3>Spotify</h3><span class="sp"></span>
+            <button class="btn sm primary" id="sync-login-btn" onclick="syncLogin()">Connect Spotify</button>
+            <button class="btn sm" id="sync-logout-btn" onclick="syncDisconnect()" style="display:none">Disconnect</button></div>
+          <div class="note" id="spotify-settings-status" style="margin-top:0">Link your Spotify account so Spotify sync can follow your playback.</div>
+        </div>
+        <div class="card syncbox" id="plexamp-box">
+          <div class="card-head"><h3>📻 Plexamp</h3><span class="count" id="plexamp-count">—</span></div>
+          <div id="plexamp-unavailable" class="empty" style="display:none">Plexamp API unavailable — the Plexamp endpoints are not responding yet.</div>
+          <div class="kv" id="plexamp-status">Checking Plexamp…</div>
+          <div class="row"><label for="plexamp-server">Server URL</label>
+            <input type="url" id="plexamp-server" aria-label="Plexamp server URL" placeholder="http://plex-host:32400"></div>
+          <div class="row"><label for="plexamp-token">Token</label>
+            <input type="password" id="plexamp-token" aria-label="Plex token" placeholder="Plex token (never shown back)" autocomplete="off"></div>
+          <div class="row"><label for="plexamp-player">Player</label>
+            <input type="text" id="plexamp-player" aria-label="Player name" placeholder="Player name (e.g. Living Room Plexamp)"></div>
+          <div class="row"><label>Enabled</label>
+            <label style="font-size:13px"><input type="checkbox" id="plexamp-enabled"> Follow Plexamp playback directly</label></div>
+          <div class="toolbar"><button class="btn primary" onclick="savePlexampConfig()">Save Plexamp settings</button></div>
+          <div class="note">Followed directly via Plex sessions, even outside Music Assistant. The token is stored on the bridge and never displayed back.</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Local music library</h3><span class="sp"></span>
+            <button class="btn sm" onclick="scanLibrary()" id="scan-library-btn">Scan local library</button></div>
+          <div id="scan-library-status" class="note" style="margin-top:0">Analyses your local files once, so beat lock is instant afterwards.</div>
+        </div>
+      </div>
 
-  <h2>🎵 Presets <span class="count" id="preset-count">0</span></h2>
-  <div class="toolbar" id="preset-filters">
-    <button class="btn" id="pf-all" onclick="setPresetFilter(null,false)">All</button>
-    <button class="btn" id="pf-fav" onclick="setPresetFilter(null,true)">★ Favourites</button>
-    <span id="preset-tags" style="display:flex;gap:8px;flex-wrap:wrap"></span>
-  </div>
-  <div style="height:14px"></div>
-  <div class="grid" id="presets"></div>
-  <div class="form" id="preset-form">
-    <h3 id="preset-form-title">Add a preset</h3>
-    <input type="text" id="preset-name" aria-label="Preset name" placeholder="Preset name (e.g. Friday Night Kitchen)">
-    <div class="row"><label for="preset-playlist">Playlist</label>
-      <select id="preset-playlist"></select></div>
-    <div class="row"><label for="preset-player">Player</label>
-      <select id="preset-player"></select></div>
-    <div class="row"><label for="preset-scene">Scene</label>
-      <select id="preset-scene"></select></div>
-    <div class="row"><label for="preset-pattern">Pattern</label>
-      <select id="preset-pattern">
-        <option value="pulse">Pulse — brightness follows the music</option>
-        <option value="chase">Chase — a step per beat</option>
-        <option value="strobe">Strobe — flash on the beat ⚠️</option>
-        <option value="flashes">Flashes — accents only</option>
-        <option value="buildup">Buildup — ramp to the drop</option>
-      </select></div>
-    <div class="row"><label for="preset-palette">Palette</label>
-      <select id="preset-palette"></select></div>
-    <div class="row"><label>Strobe</label>
-      <label style="font-size:13px"><input type="checkbox" id="preset-strobe"> Enable strobe (opt-in; capped at 4 Hz, 8 Hz hard)</label></div>
-    <div class="row"><label for="preset-bpm">BPM (optional)</label>
-      <input type="number" id="preset-bpm" min="40" max="240" step="1" placeholder="Type the track's BPM to lock the beat"></div>
-    <div class="row"><label for="preset-target">Target</label>
-      <select id="preset-target"></select></div>
-    <input type="text" id="preset-tags-input" aria-label="Tags, comma-separated" placeholder="Tags, comma-separated (e.g. party, kitchen)">
-    <button class="btn" onclick="savePreset()">Save preset</button>
-    <button class="btn" onclick="cancelPresetEdit()" id="preset-cancel" style="display:none">Cancel edit</button>
-    <div class="note">A preset starts its playlist on its Music Assistant player and its light show together. Strobe is off unless you tick it — see the safety note in the README.</div>
-  </div>
+      <!-- Map photo -->
+      <div class="sub-panel" data-group="settings" data-sub="mapbg" hidden>
+        <div class="card form" id="layout-bg-form">
+          <h3>Map background photo</h3>
+          <div class="note" style="margin-top:0">Upload a photo of your house and it becomes the Map background — draw zone regions right
+            over it. It is stored on the bridge, survives restarts, and is stretched to fill the canvas so positions line up
+            with the 0–100 layout coordinates.</div>
+          <div class="row">
+            <input type="file" id="layout-bg-file" accept="image/jpeg,image/png,image/webp">
+            <button class="btn primary" onclick="uploadLayoutBackground()">Upload photo</button>
+            <button class="btn" onclick="removeLayoutBackground()">Remove photo</button>
+          </div>
+          <div class="kv" id="layout-bg-status" aria-live="polite"></div>
+        </div>
+      </div>
 
-  <h2>🎬 Sequences <span class="count" id="seq-count">0</span></h2>
-  <div id="seq-unavailable" class="empty" style="display:none">Sequences API unavailable — the sequencer endpoints are not responding yet. The rest of the app still works; try again once the bridge has the Sprint 2 API.</div>
-  <div class="toolbar">
-    <button class="btn" onclick="newSequence()">＋ New sequence</button>
-    <button class="btn" onclick="$('seq-import-file').click()">⇪ Import JSON</button>
-    <input type="file" id="seq-import-file" accept=".json,application/json" style="display:none" onchange="importSequenceFile(this)">
-    <select id="seq-tag-filter" aria-label="Filter sequences by tag" onchange="setSeqFilter(this.value, seqFilter.favorite)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
-      <option value="">All tags</option>
-    </select>
-    <button class="btn" id="seq-fav-toggle" onclick="setSeqFilter(seqFilter.tag, !seqFilter.favorite)">☆ Favourites only</button>
-  </div>
-  <div style="height:14px"></div>
-  <div class="grid" id="sequences"></div>
-
-  <div class="seq-editor" id="seq-editor" style="display:none">
-    <h3 id="seq-editor-title" style="font-size:14px;margin-bottom:10px">Sequence editor</h3>
-    <div class="row"><label for="seq-name">Name</label><input type="text" id="seq-name" placeholder="Sequence name" oninput="seqDirty()"></div>
-    <div class="row"><label for="seq-bpm">BPM (optional)</label><input type="number" id="seq-bpm" min="40" max="240" step="1" placeholder="—" oninput="seqDirty()">
-      <label style="width:auto">Total bars</label><input type="number" id="seq-bars" min="1" max="256" step="1" value="32" oninput="seqDirty()">
-      <label style="width:auto">Favourite</label><input type="checkbox" id="seq-fav" onchange="seqDirty()"></div>
-    <div class="row"><label for="seq-tags-input">Tags</label><input type="text" id="seq-tags-input" aria-label="Tags, comma-separated" placeholder="Tags, comma-separated" oninput="seqDirty()">
-      <span class="dirty" id="seq-dirty" style="display:none">● Unsaved changes</span></div>
-    <div class="toolbar">
-      <button class="btn" onclick="saveSequence()">💾 Save</button>
-      <button class="btn" onclick="playEditingSequence()">▶ Play</button>
-      <button class="btn" onclick="stopSequence()">■ Stop</button>
-      <select id="seq-trans-type" aria-label="Transition type" title="Transition type" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
-        <option value="crossfade" selected>Crossfade</option>
-        <option value="cut">Cut</option>
-      </select>
-      <select id="seq-trans-beats" aria-label="Transition length in beats" title="Transition length in beats" style="background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px">
-        <option value="1">1 beat</option>
-        <option value="2" selected>2 beats</option>
-        <option value="3">3 beats</option>
-        <option value="4">4 beats</option>
-      </select>
-      <button class="btn" onclick="closeSeqEditor()">Close editor</button>
-    </div>
-    <div class="note" id="seq-play-warn" style="display:none">⚠️ This sequence uses a flashing pattern without strobe opt-in. It will play without strobe unless you tick the strobe box on that step. Strobe is never enabled silently.</div>
-    <div class="note" id="seq-status-line" style="margin-top:8px">Not playing.</div>
-    <div id="seq-timeline"><div class="tl-wrap" id="seq-tl-wrap"></div></div>
-    <div class="toolbar">
-      <button class="btn" onclick="addSeqTrack()">＋ Add track</button>
-      <span class="note" style="margin-top:0">Drag a step to move it (snaps to whole beats) · drag its right edge to resize (snaps to whole bars) · drag up/down between tracks to move it to another track · click a step to edit it · double-click empty lane space to add a step there.</span>
-    </div>
-    <div class="step-editor" id="seq-step-editor" style="display:none"></div>
-  </div>
-
-  <h2>🎭 Shows <span class="count" id="show-count">0</span></h2>
-  <div id="show-unavailable" class="empty" style="display:none">Shows API unavailable — the show endpoints are not responding yet.</div>
-  <div class="note" id="show-status-line" style="margin-bottom:10px">No show running.</div>
-  <div class="grid" id="shows"></div>
-  <div class="form" id="show-form">
-    <h3 id="show-form-title">New show</h3>
-    <input type="text" id="show-name" aria-label="Show name" placeholder="Show name (e.g. Christmas Eve Loop)">
-    <div class="row"><label>Loop</label>
-      <label style="font-size:13px"><input type="checkbox" id="show-loop" checked> Loop the show</label></div>
-    <input type="text" id="show-tags-input" aria-label="Tags, comma-separated" placeholder="Tags, comma-separated">
-    <div id="show-items"></div>
-    <div class="toolbar" style="margin-top:0">
-      <button class="btn" onclick="addShowItem()">＋ Add item</button>
-      <button class="btn" onclick="saveShow()">Save show</button>
-      <button class="btn" onclick="cancelShowEdit()" id="show-cancel" style="display:none">Cancel edit</button>
-    </div>
-    <div class="note">Each item plays one sequence, optionally with a song (Music Assistant URI / name / player). Items play in order; a looping show starts again at the top.</div>
-  </div>
-
-  <div id="showcontrol">
-  <h2>🎛️ Show Control <span class="count" id="showstate-count">—</span></h2>
-
-  <div id="showcontrol-bar">
-    <span class="sc-label">Show state</span>
-    <span class="state-badge off" id="showstate-badge">off</span>
-    <button class="btn state-btn" id="showstate-btn-off" onclick="setShowState('off')">Off</button>
-    <button class="btn state-btn" id="showstate-btn-attract" onclick="setShowState('attract')">Attract</button>
-    <button class="btn state-btn" id="showstate-btn-show" onclick="setShowState('show')">Show</button>
-    <button id="estop-btn" onclick="emergencyStopTap()">■ Emergency stop</button>
-  </div>
-  <div id="showcontrol-dashboard" aria-label="Show-night dashboard">
-    <h3>🌙 Show-night dashboard</h3>
-    <div class="dash-grid">
-      <div class="dash-card"><div class="dash-label">Now playing</div>
-        <div class="dash-big" id="dash-now">—</div><div class="dash-sub" id="dash-now-sub">Checking…</div></div>
-      <div class="dash-card"><div class="dash-label">Up next</div>
-        <div class="dash-big" id="dash-next">—</div><div class="dash-sub" id="dash-next-sub">Checking…</div></div>
-      <div class="dash-card"><div class="dash-label">Lights</div>
-        <div class="dash-big" id="dash-lights">—</div><div class="dash-sub" id="dash-lights-sub">Checking…</div></div>
-      <div class="dash-card"><div class="dash-label">Schedule</div>
-        <div class="dash-big" id="dash-sched">—</div><div class="dash-sub" id="dash-sched-sub">Checking…</div></div>
-      <div class="dash-card"><div class="dash-label">Show state</div>
-        <div class="dash-big" id="dash-state">—</div><div class="dash-sub" id="dash-state-sub">Checking…</div></div>
-    </div>
-    <div class="dash-controls">
-      <button class="bigbtn start" id="dash-start-btn" onclick="dashStartShow()">▶ Start show</button>
-      <button class="bigbtn stop" id="dash-stop-btn" onclick="dashStopShow()">■ Stop show</button>
-      <button class="btn" id="share-guest-link-btn" onclick="shareGuestLink()">🔗 Share guest link</button>
-    </div>
-    <div class="note" id="guest-link-status" aria-live="polite"></div>
-    <div class="note" id="dash-updated"></div>
-  </div>
-
-  <div class="note" id="showstate-note" style="margin-top:10px">Show state unknown — checking…</div>
-  <div id="estop-status" class="note" style="display:none;margin-top:10px"></div>
-  <div class="toolbar" id="rearm-row" style="display:none">
-    <button id="rearm-btn" onclick="rearmSchedule()">↻ Re-arm schedule</button>
-    <span class="note" style="margin-top:0">Re-arming re-enables the schedule so the next run can start. The show state stays off until you set it above.</span>
-  </div>
-
-  <h2>🗓️ Schedule <span class="count" id="sched-count">0</span></h2>
-  <div id="sched-unavailable" class="empty" style="display:none">Schedule API unavailable — the scheduler endpoints are not responding yet. The rest of the app still works; try again once the bridge has the Sprint 3 API.</div>
-  <div class="syncbox" id="sched-next-box">
-    <div class="kv" id="sched-next">Next run: checking…</div>
-    <div class="toolbar">
-      <button class="btn" onclick="schedEnableAll()">Enable all</button>
-      <button class="btn" onclick="schedDisableAll()">Disable all</button>
-      <button class="btn" onclick="loadNextRun()">↻ Refresh next run</button>
+      <!-- Display & about -->
+      <div class="sub-panel stack" data-group="settings" data-sub="display" hidden>
+        <div class="card">
+          <div class="card-head"><h3>Display</h3></div>
+          <label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer" title="Turn off animations and pulsing previews">
+            <input type="checkbox" id="reduce-motion-toggle"> Reduce motion — no animations, static previews</label>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>About</h3></div>
+          <div class="kv">Govee LAN Bridge <b id="app-version">v1.2.0</b> · scenes run on the bridge — safe to close this tab.</div>
+          <div class="toolbar"><a class="btn sm" href="/docs" target="_blank" rel="noopener">📖 Help &amp; setup guide</a>
+            <a class="btn sm" href="/guest" target="_blank" rel="noopener">👀 Guest view</a></div>
+        </div>
+      </div>
     </div>
   </div>
-  <div style="height:14px"></div>
-  <div class="grid" id="schedules"></div>
-  <div class="form" id="sched-form">
-    <h3 id="sched-form-title">Add a schedule entry</h3>
-    <input type="text" id="sched-name" aria-label="Entry name" placeholder="Entry name (e.g. December evenings)">
-    <div class="row"><label for="sched-show">Show</label>
-      <select id="sched-show"></select></div>
-    <div class="row"><label>Enabled</label>
-      <label style="font-size:13px"><input type="checkbox" id="sched-enabled" checked> Run on schedule</label></div>
-    <div class="row"><label for="sched-start-type">Start</label>
-      <select id="sched-start-type" onchange="schedTypeChanged('start')">
-        <option value="time" selected>Fixed time</option>
-        <option value="sunset">Sunset</option>
-      </select>
-      <input type="time" id="sched-start-time" value="17:30">
-      <span id="sched-start-offset-row" style="display:none">offset
-        <input type="number" id="sched-start-offset" aria-label="Start offset in minutes" min="-180" max="180" step="5" value="30" title="Minutes after sunset (negative = before)"> min</span></div>
-    <div class="row"><label for="sched-stop-type">Stop</label>
-      <select id="sched-stop-type" onchange="schedTypeChanged('stop')">
-        <option value="time" selected>Fixed time</option>
-        <option value="sunset">Sunset</option>
-      </select>
-      <input type="time" id="sched-stop-time" value="22:00">
-      <span id="sched-stop-offset-row" style="display:none">offset
-        <input type="number" id="sched-stop-offset" aria-label="Stop offset in minutes" min="-180" max="180" step="5" value="60" title="Minutes after sunset (negative = before)"> min</span></div>
-    <div class="row"><label>Days</label>
-      <span class="daypicks" id="sched-days">
-        <label><input type="checkbox" value="0"> Sun</label>
-        <label><input type="checkbox" value="1"> Mon</label>
-        <label><input type="checkbox" value="2"> Tue</label>
-        <label><input type="checkbox" value="3"> Wed</label>
-        <label><input type="checkbox" value="4"> Thu</label>
-        <label><input type="checkbox" value="5"> Fri</label>
-        <label><input type="checkbox" value="6"> Sat</label>
-      </span>
-      <button class="btn" style="padding:4px 10px;font-size:12px" onclick="schedDaysAll()">Every day</button></div>
-    <div class="row"><label for="sched-date-from">Date range</label>
-      <input type="date" id="sched-date-from" aria-label="First date" title="First date (optional)">
-      <span style="font-size:13px;color:var(--muted)">to</span>
-      <input type="date" id="sched-date-to" aria-label="Last date" title="Last date (optional)"></div>
-    <div class="row"><label>Blackout dates</label></div>
-    <textarea class="sched-ta" id="sched-blackouts" aria-label="Blackout dates, one per line" placeholder="One date per line, YYYY-MM-DD — the show will not run on these dates"></textarea>
-    <div class="row" style="margin-top:10px"><label>Overrides</label>
-      <button class="btn" style="padding:4px 10px;font-size:12px" onclick="addSchedOverride()">＋ Add override</button></div>
-    <div id="sched-overrides"></div>
-    <div class="note">Overrides apply to a single date: <b>skip</b> cancels that day's run,
-      <b>start</b> forces a run that day, <b>stop</b> forces a stop that day.
-      Sunset times come from the bridge's sun-times source.</div>
-    <div class="toolbar">
-      <button class="btn" onclick="saveSchedule()">Save entry</button>
-      <button class="btn" onclick="cancelSchedEdit()" id="sched-cancel" style="display:none">Cancel edit</button>
-    </div>
-  </div>
+</section>
 
-  <h2>🤖 Auto-choreography <span class="count" id="autodj-count">off</span></h2>
-  <div id="autodj-unavailable" class="empty" style="display:none">Auto-choreography API unavailable — the auto-DJ endpoints are not responding yet.</div>
-  <div class="syncbox" id="autodj-box">
-    <div class="kv" id="autodj-status">Auto-DJ is off. Start it while a track is playing and the engine picks patterns from the track's energy curve — verse → pulse, chorus → chase, drop → buildup + flashes.</div>
-    <div class="kv" id="autodj-track" style="color:var(--muted)"></div>
-    <div class="kv" id="autodj-segments" style="color:var(--muted)"></div>
-    <div class="row"><label for="autodj-target">Target</label>
-      <select id="autodj-target"></select></div>
-    <div class="row"><label for="autodj-palette">Palette</label>
-      <select id="autodj-palette">
-        <option value="auto" selected>Party — default</option>
-        <option value="Miami">Miami</option>
-        <option value="Nebula">Nebula</option>
-        <option value="Sunset">Sunset</option>
-        <option value="Ocean">Ocean</option>
-        <option value="Party">Party</option>
-      </select></div>
-    <div class="row"><label>Strobe</label>
-      <label style="font-size:13px"><input type="checkbox" id="autodj-strobe"> Allow strobe in auto-DJ (opt-in; capped at 4 Hz, 8 Hz hard)</label></div>
-    <div class="row"><label for="autodj-bpm">BPM (optional)</label>
-      <input type="number" id="autodj-bpm" min="40" max="240" step="1" placeholder="Auto — 120 when unknown"></div>
-    <div class="row"><label>Library scan</label>
-      <span><button class="btn" onclick="scanLibrary()" id="scan-library-btn">Scan local library</button>
-      <span id="scan-library-status" style="font-size:13px;color:var(--muted)"> Analyses your local files once, so beat lock is instant afterwards.</span></span></div>
-    <div class="toolbar">
-      <button class="btn" id="autodj-start-btn" onclick="startAutoDJ()">▶ Start auto-DJ</button>
-      <button class="btn" onclick="stopAutoDJ()">■ Stop auto-DJ</button>
-    </div>
-  </div>
-
-  <h2>📻 Plexamp <span class="count" id="plexamp-count">—</span></h2>
-  <div id="plexamp-unavailable" class="empty" style="display:none">Plexamp API unavailable — the Plexamp endpoints are not responding yet.</div>
-  <div class="syncbox" id="plexamp-box">
-    <div class="kv" id="plexamp-status">Checking Plexamp…</div>
-    <div class="row"><label for="plexamp-server">Server URL</label>
-      <input type="url" id="plexamp-server" aria-label="Plexamp server URL" placeholder="http://plex-host:32400" style="flex:1"></div>
-    <div class="row"><label for="plexamp-token">Token</label>
-      <input type="password" id="plexamp-token" aria-label="Plex token" placeholder="Plex token (never shown back)" style="flex:1" autocomplete="off"></div>
-    <div class="row"><label for="plexamp-player">Player</label>
-      <input type="text" id="plexamp-player" aria-label="Player name" placeholder="Player name (e.g. Living Room Plexamp)" style="flex:1"></div>
-    <div class="row"><label>Enabled</label>
-      <label style="font-size:13px"><input type="checkbox" id="plexamp-enabled"> Follow Plexamp playback directly</label></div>
-    <div class="toolbar">
-      <button class="btn" onclick="savePlexampConfig()">Save Plexamp settings</button>
-    </div>
-    <div class="note">Plexamp is followed directly via Plex sessions, even outside Music Assistant — start Plexamp and the lights follow. The token is stored on the bridge and is never displayed back in this UI.</div>
-  </div>
-  </div>
-
+<footer>Govee LAN Bridge · local network only, nothing phones home</footer>
 </main>
 
-<div id="musicbar">
+<div id="musicbar" class="floatbar">
   <span id="mb-track">—</span>
   <span id="mb-beat" class="pill">○ No beat lock</span>
   <span id="mb-perf" class="pill" style="display:none"></span>
   <button id="mb-stop" onclick="musicSyncStop()">■ Stop</button>
 </div>
 
-<div id="nowplaying">
+<div id="nowplaying" class="floatbar">
   <span id="np-name">—</span>
   <span class="speed">Speed <input type="range" id="np-speed" aria-label="Scene speed" min="20" max="200" value="100" oninput="speedLive(this.value)"></span>
   <button id="np-stop" onclick="stopScene()">■ Stop</button>
 </div>
-
-<footer>Govee LAN Bridge · <span id="app-version">v1.1.7</span> · scenes run on the bridge — safe to close this tab</footer>
 
 <script>
 const PRESETS = ["#ff0000","#ff7f00","#ffff00","#00ff00","#00ffff","#0000ff","#8b00ff","#ff00ff","#ffffff","#ffb46b"];
@@ -914,6 +1084,7 @@ async function loadDevices() {
   } catch(e) { setConn(false, "bridge unreachable"); devices = []; }
   renderLights();
   loadEffects();
+  if (typeof onDevicesLoaded === "function") onDevicesLoaded();
 }
 
 /* ---------------- effects ---------------- */
@@ -922,7 +1093,7 @@ async function loadEffects(){
   paintEffects();
 }
 function paintEffects(){
-  document.querySelectorAll(".fxbtn").forEach(b=>b.classList.remove("active"));
+  document.querySelectorAll(".fxbtn.warmfx").forEach(b=>b.classList.remove("active"));
   for(const [id,name] of Object.entries(effects)){
     const b = $("fx-"+name+"-"+id);
     if(b) b.classList.add("active");
@@ -942,34 +1113,38 @@ function clearEffect(id){ if(effects[id]){ delete effects[id]; paintEffects(); }
 
 function renderLights() {
   const el = $("lights");
-  $("light-count").textContent = devices.length;
+  $("light-count").textContent = devices.length + " light" + (devices.length===1?"":"s");
+  if (typeof renderLightFilter === "function") renderLightFilter();
   if (!devices.length) {
-    el.innerHTML = `<div class="empty">No lights found. Enable <b>LAN Control</b> in the Govee Home app
-      (device → settings gear → LAN Control), then hit Rescan.<br><br>
-      Lights on another subnet? Add them by IP above.</div>`;
+    el.innerHTML = `<div class="empty">No lights found yet. Enable <b>LAN Control</b> in the Govee Home app
+      (device → settings gear → LAN Control), then open <a href="#" onclick="showTab('settings','devices');return false" style="color:var(--accent2)">Settings → Devices</a> and rescan.</div>`;
+    if (typeof renderDetail === "function") renderDetail();
     return;
   }
-  el.innerHTML = devices.map(d => `
-    <div class="light" id="card-${d.id}">
+  const list = (typeof visibleDevices === "function") ? visibleDevices() : devices;
+  el.innerHTML = list.map(d => {
+    const n = d.segments ? d.segments.count : 0;
+    const where = (d.rooms||[]).map(r=>(rooms.find(g=>g.id===r)||{}).name).filter(Boolean).join(", ");
+    const sub = (n ? `${n} lights` : esc(d.model)) + (where ? " · " + esc(where) : "");
+    const strip = n
+      ? (n <= 24 ? `<div class="pix dots" id="pix-${esc(d.id)}">${"<i></i>".repeat(n)}</div>`
+                 : `<div class="pix single" id="pix-${esc(d.id)}"><i></i></div>`)
+      : `<div class="pix single" id="pix-${esc(d.id)}"><i></i></div>`;
+    return `
+    <div class="light${(typeof selectedLight!=="undefined" && selectedLight===d.id)?" sel":""}" id="card-${esc(d.id)}" tabindex="0" role="button"
+      aria-label="${esc(d.name)} — open controls" onclick="selectLight('${d.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectLight('${d.id}')}">
       <div class="light-top">
-        <div class="bulb" id="bulb-${d.id}">💡</div>
+        <div class="bulb" id="bulb-${esc(d.id)}">${n ? "✨" : "💡"}</div>
         <div><div class="light-name">${esc(d.name)}</div>
-        <div class="light-sub">${esc(d.model)} · ${esc(d.ip)}</div></div>
-        <label class="switch toggle"><input type="checkbox" id="tg-${d.id}" aria-label="Power for ${d.name}" onchange="power('${d.id}', this.checked)"><span class="track"></span></label>
+        <div class="light-sub">${sub}</div></div>
+        <label class="switch toggle" onclick="event.stopPropagation()"><input type="checkbox" id="tg-${esc(d.id)}" aria-label="Power for ${esc(d.name)}" onchange="power('${d.id}', this.checked)"><span class="track"></span></label>
       </div>
-      <div class="row"><label for="br-${d.id}">Brightness</label>
-        <input type="range" min="1" max="100" value="100" id="br-${d.id}"
+      ${strip}
+      <div class="row" onclick="event.stopPropagation()"><span class="bi" aria-hidden="true">☀</span><input type="range" min="1" max="100" value="100" id="br-${esc(d.id)}" aria-label="Brightness for ${esc(d.name)}"
           oninput="brightLive('${d.id}', this.value)" onchange="bright('${d.id}', this.value)"></div>
-      <div class="swatches" id="sw-${d.id}">
-        ${PRESETS.map(c=>`<button type="button" class="swatch" style="background:${c}" title="${c}" aria-label="Colour ${c} for ${d.name}" aria-pressed="false" onclick="setColor('${d.id}','${c}',this)"></button>`).join("")}
-        <input type="color" value="#ffffff" title="Custom colour" aria-label="Custom colour for ${d.name}"
-          onchange="setColor('${d.id}', this.value, null)">
-      </div>
-      <div class="fxrow"><label>Effects</label>
-        <button class="fxbtn" id="fx-candle-${d.id}" onclick="toggleEffect('${d.id}','candle')">🕯️ Candle</button>
-        <button class="fxbtn" id="fx-fireplace-${d.id}" onclick="toggleEffect('${d.id}','fireplace')">🔥 Fireplace</button>
-      </div>
-    </div>`).join("");
+    </div>`;}).join("") || `<div class="empty">No lights in this room or zone yet — add some in Settings → Rooms &amp; zones.</div>`;
+  restoreCardState();
+  if (typeof renderDetail === "function") renderDetail();
 }
 const esc = s => String(s??"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -985,13 +1160,23 @@ async function power(id, on){
     paintCard(id, on);
   }catch(e){}
 }
+const cardState = {};   // id -> {on, color}
 function paintCard(id, on, color){
-  const card = $("card-"+CSS.escape(id)); if(!card) return;
+  cardState[id] = {on, color: on ? (color || (cardState[id]||{}).color || null) : (cardState[id]||{}).color};
+  const card = $("card-"+id); if(!card) return;
   card.classList.toggle("on", on);
-  $("tg-"+CSS.escape(id)).checked = on;
-  const bulb = $("bulb-"+CSS.escape(id));
-  bulb.style.background = on && color ? color : (on ? "#ffe9b0" : "#2a3342");
-  bulb.style.boxShadow = on ? `0 0 18px ${color||"#ffe9b0"}` : "none";
+  const tg = $("tg-"+id); if(tg) tg.checked = on;
+  const dtg = $("dtg-"+id); if(dtg) dtg.checked = on;
+  const bulb = $("bulb-"+id);
+  const c = cardState[id].color;
+  if(bulb){
+    bulb.style.background = on && c ? c : (on ? "#ffe9b0" : "");
+    bulb.style.boxShadow = on ? `0 0 14px ${c||"#ffe9b0"}` : "none";
+  }
+  if (typeof paintStaticStrip === "function") paintStaticStrip(id);
+}
+function restoreCardState(){
+  for(const [id, st] of Object.entries(cardState)) if($("card-"+id)) paintCard(id, st.on, st.color);
 }
 async function setColor(id, hex, el){
   stopSceneUI();
@@ -1021,17 +1206,23 @@ async function addManual(){
 /* ---------------- scenes ---------------- */
 const CATS = [["halloween","Halloween"], ["christmas","Christmas"], ["everyday","Everyday"]];
 
+let sceneFilter = "all";
 async function loadScenes(){
   try{ scenes = await api("/api/scenes"); }catch(e){ scenes = []; }
-  const host = $("scenes");
-  const customs = scenes.filter(s=>s.custom && !CATS.some(([cid])=>cid===s.category));
-  const customSection = customs.length ? `<div class="cat-custom"><h2>⭐ My scenes <span class="count">${customs.length}</span></h2><div class="grid">${customs.map(cardHTML).join("")}</div></div>` : "";
-  host.innerHTML = CATS.map(([cid,label])=>{
-    const list = scenes.filter(s=>s.category===cid);
-    if(!list.length) return "";
-    return `<div class="cat-${cid}"><h2><span class="emo"></span>${label} <span class="count">${list.length}</span></h2>
-      <div class="grid">${list.map(cardHTML).join("")}</div></div>`;
-  }).join("") + customSection;
+  renderScenes();
+}
+function sceneCat(s){ return (s.custom && !CATS.some(([cid])=>cid===s.category)) ? "custom" : s.category; }
+function renderScenes(){
+  const cats = [["all","All"], ...CATS.filter(([cid])=>scenes.some(s=>s.category===cid)), ["custom","⭐ My scenes"]]
+    .filter(([cid])=> cid!=="custom" || scenes.some(s=>s.custom));
+  const icon = {halloween:"🎃 ", christmas:"🎄 ", everyday:"✨ "};
+  $("scene-filter").innerHTML = cats.map(([cid,label])=>{
+    const n = cid==="all" ? scenes.length : cid==="custom" ? scenes.filter(s=>s.custom).length : scenes.filter(s=>s.category===cid).length;
+    return `<button class="chip${sceneFilter===cid?" active":""}" aria-pressed="${sceneFilter===cid}" onclick="sceneFilter='${cid}';renderScenes()">${icon[cid]||""}${label} <span class="count">${n}</span></button>`;
+  }).join("");
+  const list = scenes.filter(s => sceneFilter==="all" || (sceneFilter==="custom" ? s.custom : s.category===sceneFilter));
+  $("scenes").innerHTML = list.map(cardHTML).join("") || `<div class="empty">No scenes here yet — build one with the scene builder.</div>`;
+  refreshSceneCards();
 }
 function cardHTML(s){
   const grad = `linear-gradient(135deg, ${s.palette.map((c,i)=>`${c} ${Math.round(i/(s.palette.length-1||1)*100)}%`).join(", ")})`;
@@ -1105,34 +1296,38 @@ function memberNames(ids){
   });
 }
 function groupCard(kind, g){
-  const base = `/api/${kind}s/${encodeURIComponent(g.id)}`;
   const names = memberNames(g.device_ids);
   const sceneOpts = scenes.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("");
   return `<div class="group">
-    <h3>${esc(g.name)}</h3>
-    <div class="row"><label>Power</label>
-      <label class="switch"><input type="checkbox" aria-label="Power for ${g.name}" onchange="gPower('${kind}','${g.id}',this.checked)"><span class="track"></span></label>
-      <button class="btn" onclick="gPower('${kind}','${g.id}',false)">Off</button></div>
-    <div class="row"><label>Brightness</label>
-      <input type="range" min="1" max="100" value="100" aria-label="Brightness for ${g.name}"
-        onchange="gBright('${kind}','${g.id}',this.value)"></div>
-    <div class="row"><label>Colour</label>
-      <input type="color" value="#ffffff" aria-label="Colour for ${g.name}" onchange="gColor('${kind}','${g.id}',this.value)">
-      <select aria-label="Apply scene to ${g.name}" onchange="if(this.value) gScene('${kind}','${g.id}',this.value); this.value='';">
-        <option value="">Apply scene…</option>${sceneOpts}</select></div>
-    <div class="members">${names.length ? names.map(esc).join(" · ") : "<i>No lights yet — edit to add some.</i>"}</div>
-    <div class="gfoot">
-      <button class="btn" onclick="editSpace('${kind}','${g.id}')">Edit</button>
-      <button class="btn danger" onclick="deleteSpace('${kind}','${g.id}')">Delete</button>
-    </div></div>`;
+    <div class="group-top"><span class="gkind">${kind}</span><b title="${esc(g.name)}">${esc(g.name)}</b>
+      <label class="switch"><input type="checkbox" aria-label="Power for ${esc(g.name)}" onchange="gPower('${kind}','${g.id}',this.checked)"><span class="track"></span></label></div>
+    <div class="group-ctl">
+      <input type="range" min="1" max="100" value="100" aria-label="Brightness for ${esc(g.name)}" onchange="gBright('${kind}','${g.id}',this.value)">
+      <input type="color" value="#ffffff" aria-label="Colour for ${esc(g.name)}" onchange="gColor('${kind}','${g.id}',this.value)">
+      <select aria-label="Apply scene to ${esc(g.name)}" onchange="if(this.value) gScene('${kind}','${g.id}',this.value); this.value='';">
+        <option value="">Scene…</option>${sceneOpts}</select></div>
+    <div class="members" title="${esc(names.join(" · "))}">${names.length ? names.map(esc).join(" · ") : "<i>No lights yet</i>"}</div>
+  </div>`;
+}
+function manageRow(kind, g){
+  const names = memberNames(g.device_ids);
+  return `<div class="manage-row"><div class="mn"><b>${esc(g.name)}</b><div>${names.length ? names.map(esc).join(" · ") : "No lights yet"}</div></div>
+    <button class="btn sm" onclick="editSpace('${kind}','${g.id}')">Edit</button>
+    <button class="btn sm danger" onclick="deleteSpace('${kind}','${g.id}')">Delete</button></div>`;
 }
 function renderSpaces(){
   $("room-count").textContent = rooms.length;
   $("zone-count").textContent = zones.length;
-  $("rooms").innerHTML = rooms.length ? rooms.map(g=>groupCard("room",g)).join("")
-    : `<div class="empty">No rooms yet. Add one below — a room is just a named set of lights.</div>`;
-  $("zones").innerHTML = zones.length ? zones.map(g=>groupCard("zone",g)).join("")
-    : `<div class="empty">No zones yet. A zone spans rooms — e.g. Downstairs, or the whole house.</div>`;
+  const f = (typeof lightFilter !== "undefined") ? lightFilter : null;
+  const show = (kind, g) => !f || (f.kind === kind && f.id === g.id);
+  $("rooms").innerHTML = rooms.filter(g=>show("room",g)).map(g=>groupCard("room",g)).join("");
+  $("zones").innerHTML = zones.filter(g=>show("zone",g)).map(g=>groupCard("zone",g)).join("");
+  $("room-manage").innerHTML = rooms.length ? rooms.map(g=>manageRow("room",g)).join("")
+    : `<div class="note" style="margin:0">No rooms yet — a room is just a named set of lights.</div>`;
+  $("zone-manage").innerHTML = zones.length ? zones.map(g=>manageRow("zone",g)).join("")
+    : `<div class="note" style="margin:0">No zones yet — a zone spans rooms, e.g. Downstairs or Outside.</div>`;
+  if (typeof renderLightFilter === "function") renderLightFilter();
+  if (devices.length) renderLights();   // card subtitles show room names
 }
 function renderSpaceForms(){
   for(const kind of ["room","zone"]){
@@ -1216,18 +1411,22 @@ async function loadSpotifyStatus(){
   let st;
   try{ st = await api("/api/spotify/status"); }catch(e){ st = {}; }
   const el = $("sync-status");
+  const es = $("spotify-settings-status");
   if(!st.configured){
     el.innerHTML = `Spotify is not configured on this bridge. Set <b>SPOTIFY_CLIENT_ID</b> and
       <b>SPOTIFY_CLIENT_SECRET</b> (from a Spotify developer app) and restart, then register
       this exact redirect URI in that app: <b>${esc(st.redirect_uri||"")}</b>`;
     $("sync-login-btn").style.display = "none";
     $("sync-logout-btn").style.display = "none";
+    es.innerHTML = el.innerHTML;
   } else if(!st.linked){
-    el.textContent = "Spotify is configured but not linked. Connect to allow the bridge to read what is playing.";
+    el.innerHTML = `Spotify is not linked yet — connect it once in <a href="#" onclick="showTab('settings','services');return false" style="color:var(--accent2)">Settings → Music services</a>.`;
+    es.textContent = "Spotify is configured but not linked. Connect to allow the bridge to read what is playing.";
     $("sync-login-btn").style.display = "";
     $("sync-logout-btn").style.display = "none";
   } else {
     el.textContent = "Spotify is linked. Start sync to follow your playback.";
+    es.textContent = "Spotify is linked.";
     $("sync-login-btn").style.display = "none";
     $("sync-logout-btn").style.display = "";
   }
@@ -3707,7 +3906,7 @@ function builderTogglePreview(){
   const btn = document.getElementById("builder-preview-btn");
   if(btn) btn.textContent = LAYOUT.builderPreview ? "■ Stop preview" : "▶ Preview on layout";
   if(LAYOUT.builderPreview){
-    document.getElementById("layout-section").scrollIntoView({behavior: "smooth", block: "start"});
+    if(typeof showTab === "function") showTab("map");
     if(!reduceMotionOn() && !LAYOUT.rafId) LAYOUT.rafId = requestAnimationFrame(builderAnimLoop);
     else drawLayout();
     builderStatus("Previewing “" + (document.getElementById("builder-name").value || "untitled") +
@@ -3792,7 +3991,7 @@ async function refreshDashboard(){
     const dis = nx && (nx.disarmed || nx.manual_hold);
     dashSet("dash-sched", dis ? "Disarmed / held" : ((nx && nx.next_start) ? "Armed" : "No runs"));
     dashSet("dash-sched-sub", dis
-      ? "The scheduler is disarmed or on manual hold — re-arm it from the Schedule section."
+      ? "The scheduler is disarmed or on manual hold — re-arm it from Shows → Tonight."
       : ((nx && nx.next_start) ? "Next run is scheduled." : "Add a schedule entry to run shows automatically."));
   }catch(e){
     dashSet("dash-next", "Unavailable");
@@ -3803,7 +4002,7 @@ async function refreshDashboard(){
   // Lights online/offline (discovery list is what the bridge knows).
   const list = (typeof devices !== "undefined" ? devices : []);
   dashSet("dash-lights", list.length + " light" + (list.length === 1 ? "" : "s"));
-  dashSet("dash-lights-sub", list.length ? list.map(function(d){ return d.name; }).join(" · ") : "No lights discovered — rescan from the Lights section.");
+  dashSet("dash-lights-sub", list.length ? list.map(function(d){ return d.name; }).join(" · ") : "No lights discovered — rescan in Settings → Devices.");
   // Show state.
   try{
     const st = await api("/api/show-state");
@@ -3964,8 +4163,602 @@ window.dashStopShow = dashStopShow;
 window.shareGuestLink = shareGuestLink;
 window.selectSeqStep = selectSeqStep;
 window.refreshDashboard = refreshDashboard;
+/* Mini preview strip in the scene builder (Scenes tab). */
+window.builderMiniFrame = function(n, t){
+  const pal = builderPaletteRgb();
+  if(!pal.length) return null;
+  const out = [];
+  for(let i = 0; i < n; i++) out.push(builderFrameColor(i, n, t, builderPatternName(), pal, builderSpeedVal(), builderIntensityVal()));
+  return out;
+};
 })();
 
+</script>
+<script>
+/* ================= App shell: tabs, light detail, per-light control =================
+   Runs after the two main scripts; uses their globals ($, api, esc, devices,
+   rooms, zones, PRESETS, setColor, power, bright, brightLive, toggleEffect,
+   effects, paintEffects, stopSceneUI). Per-light frames are rendered with
+   SegFX (static/segments.js), the same maths the bridge streams. */
+
+/* ---------- tabs ---------- */
+const TAB_KEY = "govee-hue-tab";
+function showTab(tab, sub){
+  document.querySelectorAll("#tabs [data-tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === tab ? "true" : "false"));
+  document.querySelectorAll(".tab-panel").forEach(p => { p.hidden = p.dataset.tab !== tab; });
+  if (sub) {
+    const panel = document.querySelector(`.tab-panel[data-tab="${tab}"]`);
+    const grp = panel && panel.querySelector("[data-group]");
+    if (grp) showSub(grp.dataset.group, sub);
+  }
+  try { localStorage.setItem(TAB_KEY, tab); } catch (e) {}
+  if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+  window.scrollTo({top: 0});
+  if (tab === "lights") { renderLights(); loadSegState(); }
+  if (tab === "settings") renderSegConfigList();
+}
+function showSub(group, sub){
+  document.querySelectorAll(`[role=tablist][data-group="${group}"] [data-sub]`).forEach(b => b.setAttribute("aria-selected", b.dataset.sub === sub ? "true" : "false"));
+  document.querySelectorAll(`.sub-panel[data-group="${group}"]`).forEach(p => { p.hidden = p.dataset.sub !== sub; });
+}
+function currentTab(){
+  const b = document.querySelector('#tabs [aria-selected="true"]');
+  return b ? b.dataset.tab : "lights";
+}
+document.querySelectorAll("#tabs [data-tab]").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+document.querySelectorAll("[role=tablist][data-group] [data-sub]").forEach(b => b.addEventListener("click", () => {
+  showSub(b.closest("[data-group]").dataset.group, b.dataset.sub);
+  if (b.dataset.sub === "devices") renderSegConfigList();
+}));
+/* Any code that scrolls an editor into view first reveals its tab / sub-tab. */
+function revealEl(el){
+  const sub = el.closest && el.closest(".sub-panel");
+  if (sub && sub.hidden) showSub(sub.dataset.group, sub.dataset.sub);
+  const tab = el.closest && el.closest(".tab-panel");
+  if (tab && tab.hidden) {
+    showTab(tab.dataset.tab);
+    if (sub) showSub(sub.dataset.group, sub.dataset.sub);
+  }
+}
+(function(){
+  const orig = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function(opts){ revealEl(this); return orig.call(this, opts); };
+})();
+
+/* ---------- light filter (rooms / zones) ---------- */
+let lightFilter = null;   // null = all, else {kind, id}
+function renderLightFilter(){
+  const el = $("light-filter"); if (!el) return;
+  const chip = (label, f, active) => `<button class="chip${active?" active":""}" aria-pressed="${active}" onclick='setLightFilter(${JSON.stringify(f)})'>${label}</button>`;
+  el.innerHTML = chip("All lights", null, !lightFilter)
+    + rooms.map(g => chip("🏠 " + esc(g.name), {kind:"room", id:g.id}, !!lightFilter && lightFilter.kind==="room" && lightFilter.id===g.id)).join("")
+    + zones.map(g => chip("🗺️ " + esc(g.name), {kind:"zone", id:g.id}, !!lightFilter && lightFilter.kind==="zone" && lightFilter.id===g.id)).join("");
+}
+function setLightFilter(f){ lightFilter = f; renderSpaces(); renderLights(); }
+function visibleDevices(){
+  if (!lightFilter) return devices;
+  const g = (lightFilter.kind === "room" ? rooms : zones).find(x => x.id === lightFilter.id);
+  if (!g) { lightFilter = null; return devices; }
+  return devices.filter(d => g.device_ids.includes(d.id));
+}
+
+/* ---------- segment state ---------- */
+let SEG = {kinds: {}, effects: {}, defaults: null, config: {}, status: {}, offset: 0};
+async function loadSegState(){
+  try {
+    const st = await api("/api/segments");
+    SEG.kinds = st.kinds || {}; SEG.effects = st.effects || {}; SEG.defaults = st.defaults || SEG.defaults;
+    SEG.config = st.config || {}; SEG.status = st.status || {};
+    SEG.offset = (st.now || Date.now()/1000) - Date.now()/1000;
+  } catch (e) {}
+  for (const d of devices) d.segments = SEG.config[d.id] || null;
+  paintAllStrips(true);
+}
+function segCount(id){ const c = SEG.config[id]; return c ? c.count : 0; }
+function segDevices(){ return devices.filter(d => segCount(d.id)); }
+function serverNow(){ return Date.now()/1000 + SEG.offset; }
+
+/* Live frame for a device (logical order), or null if no per-light run. */
+const _normCache = new Map();
+function normParams(p){
+  const k = JSON.stringify(p);
+  let v = _normCache.get(k);
+  if (!v) { v = SegFX.normalise(p); if (_normCache.size > 50) _normCache.clear(); _normCache.set(k, v); }
+  return v;
+}
+function liveFrame(id){
+  const st = SEG.status[id]; if (!st) return null;
+  const t = Math.max(0, serverNow() - st.started_at);
+  const p = normParams(st.params);
+  if (st.chain) {
+    const counts = st.devices.map(segCount);
+    const total = counts.reduce((a, b) => a + b, 0);
+    const frame = SegFX.render(st.effect, total, t, p);
+    let pos = 0;
+    for (let i = 0; i < st.devices.length; i++) {
+      if (st.devices[i] === id) return frame.slice(pos, pos + counts[i]);
+      pos += counts[i];
+    }
+    return null;
+  }
+  return SegFX.render(st.effect, segCount(id), t, p);
+}
+const css = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+function paintStrip(el, frame){
+  if (!el || !frame) return;
+  if (el.classList.contains("single")) {
+    const n = frame.length, stops = frame.map((c, i) => `${css(c)} ${(i/n*100).toFixed(2)}% ${((i+1)/n*100).toFixed(2)}%`);
+    el.firstElementChild.style.background = n > 1 ? `linear-gradient(90deg, ${stops.join(",")})` : css(frame[0]);
+  } else {
+    const kids = el.children;
+    for (let i = 0; i < kids.length && i < frame.length; i++) {
+      kids[i].style.background = css(frame[i]);
+      kids[i].style.boxShadow = (frame[i][0] + frame[i][1] + frame[i][2]) > 60 ? `0 0 6px ${css(frame[i])}` : "none";
+    }
+  }
+}
+function paintStaticStrip(id){
+  if (SEG.status[id]) return;   // animated by the loop
+  const st = cardState[id]; const el = $("pix-" + id); if (!el) return;
+  const on = st && st.on, col = st && st.color;
+  const rgb = on ? (col ? SegFX.parseColor(col) : [255, 233, 176]) : [34, 42, 56];
+  const n = el.classList.contains("single") ? 1 : el.children.length;
+  paintStrip(el, Array(n).fill(rgb));
+  if (selectedLight === id && detailMode !== "effects" && !paintMode()) paintStage(Array(Math.max(1, segCount(id))).fill(rgb));
+}
+function paintAllStrips(force){
+  for (const d of devices) {
+    const f = liveFrame(d.id);
+    if (f) {
+      paintStrip($("pix-" + d.id), f);
+      const card = $("card-" + d.id); if (card) card.classList.add("on");
+      const tg = $("tg-" + d.id); if (tg && !tg.checked) tg.checked = true;
+    } else if (force) paintStaticStrip(d.id);
+  }
+}
+
+/* ---------- animation loop ---------- */
+let _lastAnim = 0;
+function animLoop(ts){
+  requestAnimationFrame(animLoop);
+  if (ts - _lastAnim < 50) return;   // ~20 fps, matches the bridge
+  _lastAnim = ts;
+  const reduce = document.body.classList.contains("reduce-motion");
+  const tab = currentTab();
+  if (tab === "lights") {
+    if (!reduce || !animLoop._painted) { paintAllStrips(false); animLoop._painted = true; }
+    if (selectedLight) {
+      if (detailMode === "effects") {
+        const d = fxDraft(selectedLight);
+        const t = reduce ? 1.2 : (ts / 1000);
+        paintStage(previewFrame(selectedLight, d, t));
+      } else if (!paintMode()) {
+        const f = liveFrame(selectedLight);
+        if (f && !reduce) paintStage(f);
+      }
+    }
+  } else if (tab === "scenes") {
+    builderMiniTick(reduce ? 1 : ts / 1000);
+  }
+}
+requestAnimationFrame(animLoop);
+
+/* ---------- light detail ---------- */
+let selectedLight = null;
+let detailMode = "color";   // color | effects | paint
+const drafts = {};          // id -> {effect, params, links, chain}
+const paintBufs = {};       // id -> ["#rrggbb", ...]
+let brush = "#ff2020";
+
+function selectLight(id){
+  selectedLight = id;
+  document.querySelectorAll(".light.sel").forEach(e => e.classList.remove("sel"));
+  const c = $("card-" + id); if (c) c.classList.add("sel");
+  if (!segCount(id) && detailMode !== "color") detailMode = "color";
+  renderDetail();
+  $("light-detail").classList.add("open");
+}
+function closeDetail(){ $("light-detail").classList.remove("open"); }
+function paintMode(){ return detailMode === "paint"; }
+
+function fxDraft(id){
+  if (!drafts[id]) {
+    const live = SEG.status[id];
+    drafts[id] = live && live.effect !== "static"
+      ? {effect: live.effect, params: Object.assign({}, live.params), links: live.devices.filter(x => x !== id), chain: live.chain}
+      : {effect: "chase", params: Object.assign({}, SEG.defaults || SegFX.DEFAULTS), links: [], chain: false};
+    delete drafts[id].params.pixels;
+  }
+  return drafts[id];
+}
+function previewFrame(id, d, t){
+  const n = segCount(id) || 1;
+  if (d.chain && d.links.length) {
+    const ids = [id, ...d.links.filter(x => segCount(x))];
+    const total = ids.reduce((a, x) => a + segCount(x), 0);
+    return SegFX.render(d.effect, total, t, normParams(d.params)).slice(0, n);
+  }
+  return SegFX.render(d.effect, n, t, normParams(d.params));
+}
+
+function stageKind(id){
+  const cfg = SEG.config[id]; if (!cfg) return "k-single";
+  if (cfg.kind === "spot") return "k-spot";
+  if (cfg.kind === "ground" || cfg.count <= 12) return "k-ground";
+  return cfg.count > 60 ? "k-dense" : "k-line";
+}
+function paintStage(frame){
+  const st = $("stage"); if (!st || !frame) return;
+  const kids = st.children;
+  for (let i = 0; i < kids.length && i < frame.length; i++) {
+    const c = frame[i];
+    kids[i].style.background = css(c);
+    const lit = c[0] + c[1] + c[2] > 40;
+    kids[i].style.boxShadow = lit ? `0 0 ${st.classList.contains("k-dense") ? 5 : 12}px ${css(c)}` : "none";
+    if (st.classList.contains("k-spot") || st.classList.contains("k-ground")) kids[i].style.borderColor = lit ? css(c) : "";
+  }
+}
+
+function renderDetail(){
+  const box = $("light-detail"); if (!box) return;
+  const d = devices.find(x => x.id === selectedLight) || null;
+  if (!d) {
+    selectedLight = null;
+    box.innerHTML = `<div class="empty">Select a light to control it.<br><br>Lights with several individual
+      lights (ground lights, spotlights, permanent lights) show every light here — chase, comet and paint them one by one.</div>`;
+    return;
+  }
+  const id = d.id, n = segCount(id), cfg = SEG.config[id];
+  const st = cardState[id] || {};
+  const kindLabel = cfg ? ((SEG.kinds[cfg.kind] || {}).label || cfg.kind) + " · " + n + " lights" : esc(d.model) + " · " + esc(d.ip);
+  const modeBtn = (m, label) => `<button role="tab" aria-selected="${detailMode===m}" onclick="setDetailMode('${m}')">${label}</button>`;
+  const live = SEG.status[id];
+  box.innerHTML = `
+    <div class="dt-head">
+      <div class="t"><b>${esc(d.name)}</b><span>${kindLabel}</span></div>
+      <label class="switch"><input type="checkbox" id="dtg-${esc(id)}" ${st.on ? "checked" : ""} aria-label="Power for ${esc(d.name)}" onchange="power('${id}', this.checked)"><span class="track"></span></label>
+      <button class="btn sm ghost dt-close" onclick="closeDetail()" aria-label="Close">✕</button>
+    </div>
+    <div class="stage ${stageKind(id)}${paintMode() ? " paint" : ""}" id="stage" aria-label="${n ? n + " individual lights" : "Light colour"}">
+      ${n ? Array.from({length: n}, (_, i) => `<div class="px" data-i="${i}" title="Light ${i+1}">${n <= 12 ? `<span>${i+1}</span>` : ""}</div>`).join("") : `<div class="px"></div>`}
+    </div>
+    ${n ? `<div class="stage-cap"><span>◀ Light 1</span><span id="stage-state">${detailMode === "effects" ? "Preview" : live ? (live.effect === "static" ? "Painted" : esc((SEG.effects[live.effect]||{}).label || live.effect) + " running") + (live.chain ? " · chained" : "") : "Whole-fixture colour"}</span><span>Light ${n} ▶</span></div>` : ""}
+    ${n ? `<div class="subtabs dt-modes" role="tablist">${modeBtn("color", "🎨 Colour")}${modeBtn("effects", "✨ Effects")}${modeBtn("paint", "🖌️ Paint")}</div>` : ""}
+    <div id="dt-body"></div>`;
+  const body = $("dt-body");
+  if (detailMode === "effects" && n) body.innerHTML = effectsPaneHTML(id);
+  else if (detailMode === "paint" && n) body.innerHTML = paintPaneHTML(id);
+  else body.innerHTML = colorPaneHTML(d);
+  paintEffects();
+  if (detailMode === "paint" && n) { paintStage(paintBuf(id).map(h => SegFX.parseColor(h))); attachPaint(id); }
+  else if (detailMode !== "effects") {
+    const f = liveFrame(id);
+    if (f) paintStage(f); else paintStaticStrip(id);
+  }
+}
+function setDetailMode(m){ detailMode = m; renderDetail(); }
+
+/* colour pane: whole-fixture colour, white, brightness, ambient effects */
+function colorPaneHTML(d){
+  const id = d.id, n = segCount(id);
+  const br = $("br-" + id) ? $("br-" + id).value : 100;
+  return `
+    <div class="dt-sec"><span class="eyebrow">Colour${n ? " — every light" : ""}</span>
+      <div class="swatches" id="sw-${esc(id)}">
+        ${PRESETS.map(c => `<button type="button" class="swatch" style="background:${c}" title="${c}" aria-label="Colour ${c}" aria-pressed="false" onclick="setColor('${id}','${c}',this)"></button>`).join("")}
+        <input type="color" value="#ffffff" title="Custom colour" aria-label="Custom colour" onchange="setColor('${id}', this.value, null)">
+      </div></div>
+    <div class="dt-sec">
+      <div class="param"><span>Brightness</span><input type="range" min="1" max="100" value="${br}" aria-label="Brightness"
+        oninput="this.nextElementSibling.value=this.value; const b=$('br-${id}'); if(b) b.value=this.value; brightLive('${id}', this.value)"><output>${br}</output></div>
+      <div class="param"><span>White</span><input type="range" min="2000" max="9000" step="100" value="4000" aria-label="White colour temperature"
+        style="accent-color:#ffd9a0" oninput="this.nextElementSibling.value=Math.round(this.value/100)/10+'k'" onchange="setWhite('${id}', this.value)"><output>4k</output></div>
+    </div>
+    <div class="dt-sec"><span class="eyebrow">Ambient effects</span>
+      <div class="fxgrid">
+        <button class="fxbtn warmfx" id="fx-candle-${esc(id)}" onclick="toggleEffect('${id}','candle')"><span class="fi" style="background:linear-gradient(90deg,#ff9a3c,#ffd27a,#ff9a3c)"></span>🕯️ Candle</button>
+        <button class="fxbtn warmfx" id="fx-fireplace-${esc(id)}" onclick="toggleEffect('${id}','fireplace')"><span class="fi" style="background:linear-gradient(90deg,#ff3b00,#ffb000,#ff5a00)"></span>🔥 Fireplace</button>
+      </div></div>
+    ${n ? "" : `<div class="note">Is this fixture several lights on one controller — ground lights, a spotlight kit or permanent
+      lights? <a href="#" onclick="showTab('settings','devices');return false" style="color:var(--accent2)">Set its light layout</a>
+      to see and control each light separately.</div>`}`;
+}
+async function setWhite(id, k){
+  stopSceneUI(); clearEffect(id);
+  try {
+    await api(`/api/devices/${encodeURIComponent(id)}/color-temp`, {method: "POST", body: JSON.stringify({kelvin: +k})});
+    delete SEG.status[id];
+    paintCard(id, true, kelvinHex(+k));
+  } catch (e) {}
+}
+function kelvinHex(k){
+  const t = (k - 2000) / 7000;
+  return SegFX.toHex([255, Math.round(170 + 75 * t), Math.round(90 + 165 * t)]);
+}
+
+/* effects pane */
+const FX_ORDER = ["chase", "comet", "theater", "wipe", "alternate", "twinkle", "rainbow", "gradient", "breathe", "solid"];
+const FX_ICON = {chase: "➡️", comet: "☄️", theater: "🎪", wipe: "🧹", alternate: "🔀", twinkle: "✨", rainbow: "🌈", gradient: "🌅", breathe: "🫧", solid: "⬤"};
+const FX_PARAMS = {
+  chase: ["speed", "size", "gap", "tail"], comet: ["speed", "size"], theater: ["speed", "gap"],
+  wipe: ["speed"], alternate: ["speed", "size"], twinkle: ["speed"], rainbow: ["speed"],
+  gradient: ["speed"], breathe: ["speed"], solid: []
+};
+const PARAM_META = {
+  speed: {label: "Speed", min: 0, max: 30, step: 0.5, unit: "/s"},
+  size:  {label: "Length", min: 1, max: 30, step: 1},
+  gap:   {label: "Gap", min: 0, max: 30, step: 1},
+  tail:  {label: "Tail", min: 0, max: 10, step: 1}
+};
+function fxIconBg(effect, d){
+  const p = normParams(Object.assign({}, d.params, {reverse: false}));
+  const f = SegFX.render(effect, 12, effect === "comet" ? 7 / Math.max(p.speed, 0.5) : 1.3, p);
+  return `linear-gradient(90deg, ${f.map((c, i) => `${css(c)} ${(i/12*100).toFixed(1)}% ${((i+1)/12*100).toFixed(1)}%`).join(",")})`;
+}
+function effectsPaneHTML(id){
+  const d = fxDraft(id);
+  const others = segDevices().filter(x => x.id !== id);
+  const params = FX_PARAMS[d.effect] || [];
+  const p = d.params;
+  return `
+    <div class="dt-sec"><span class="eyebrow">Effect</span>
+      <div class="fxgrid">${FX_ORDER.map(e => `<button class="fxbtn segfx${d.effect===e?" active":""}" onclick="fxSet('${id}','effect','${e}')" aria-pressed="${d.effect===e}">
+        <span class="fi" style="background:${fxIconBg(e, d)}"></span>${FX_ICON[e]||""} ${esc((SEG.effects[e]||{}).label || e)}</button>`).join("")}</div>
+      <div class="note">${esc((SEG.effects[d.effect]||{}).description || "")}</div></div>
+    <div class="dt-sec"><span class="eyebrow">Colours</span>
+      <div class="colrow">
+        ${(p.colors||[]).map((c, i) => `<span class="cw"><input type="color" value="${esc(c)}" aria-label="Colour ${i+1}" oninput="fxColor('${id}',${i},this.value)">${p.colors.length > 1 ? `<button onclick="fxColorDel('${id}',${i})" aria-label="Remove colour">✕</button>` : ""}</span>`).join("")}
+        ${(p.colors||[]).length < 8 ? `<button class="addcol" onclick="fxColorAdd('${id}')" aria-label="Add colour">＋</button>` : ""}
+        <span style="flex:1"></span>
+        <label style="font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center">Background <input type="color" value="${esc(p.bg||"#000000")}" oninput="fxSet('${id}','bg',this.value,true)"></label>
+      </div>
+      <div class="chips" style="margin-top:8px">${Object.entries(QUICK_PALETTES).map(([name, cols]) =>
+        `<button class="pal-preset" onclick='fxPalette("${id}", ${JSON.stringify(cols)})'><span class="dots">${cols.map(c => `<i style="background:${c}"></i>`).join("")}</span>${esc(name)}</button>`).join("")}</div>
+    </div>
+    ${params.length ? `<div class="dt-sec"><span class="eyebrow">Motion</span>
+      ${params.map(k => { const m = PARAM_META[k]; return `<div class="param"><span>${m.label}</span>
+        <input type="range" min="${m.min}" max="${m.max}" step="${m.step}" value="${p[k]}" aria-label="${m.label}"
+          oninput="this.nextElementSibling.value=this.value+'${m.unit||""}'; fxSet('${id}','${k}',+this.value,true)"><output>${p[k]}${m.unit||""}</output></div>`; }).join("")}
+      <div class="opts">
+        <label><input type="checkbox" ${p.reverse ? "checked" : ""} onchange="fxSet('${id}','reverse',this.checked,true)"> ⇆ Reverse direction</label>
+        ${d.effect === "comet" ? `<label><input type="checkbox" ${p.bounce ? "checked" : ""} onchange="fxSet('${id}','bounce',this.checked,true)"> Bounce</label>` : ""}
+      </div></div>` : ""}
+    ${others.length ? `<div class="dt-sec"><span class="eyebrow">Also run on</span>
+      <div class="chips linkchips">${others.map(o => `<button class="chip${d.links.includes(o.id) ? " active" : ""}" aria-pressed="${d.links.includes(o.id)}" onclick="fxLink('${id}','${o.id}')">${esc(o.name)} <span class="count">${segCount(o.id)}</span></button>`).join("")}</div>
+      ${d.links.length ? `<div class="opts"><label><input type="checkbox" ${d.chain ? "checked" : ""} onchange="fxDraft('${id}').chain=this.checked"> 🔗 Chain into one long string — the effect flows from this light into the next</label></div>` : ""}
+    </div>` : ""}
+    <div class="playrow">
+      <button class="btn primary" onclick="fxPlay('${id}')">▶ Play on lights</button>
+      <button class="btn" onclick="fxStop('${id}')">■ Stop</button>
+    </div>
+    <div class="note" id="fx-msg" aria-live="polite">The strip above previews the effect. Play sends it to the light${d.links.length ? "s" : ""}.</div>`;
+}
+const QUICK_PALETTES = {
+  "Christmas": ["#ff1414", "#14a028", "#ffffff"],
+  "Candy cane": ["#ff1414", "#ffffff"],
+  "Halloween": ["#ff7b00", "#9b30ff", "#39ff14"],
+  "Warm": ["#ffb46b", "#ff9a3c", "#ffe9b0"],
+  "Ocean": ["#00d4ff", "#0066ff", "#00ffcc"],
+  "USA": ["#ff1a1a", "#ffffff", "#1a3cff"]
+};
+function fxRerender(){ renderDetail(); }
+function fxSet(id, key, val, quiet){
+  const d = fxDraft(id);
+  if (key === "effect") d.effect = val; else d.params[key] = val;
+  if (!quiet) fxRerender();
+}
+function fxColor(id, i, v){ fxDraft(id).params.colors[i] = v; }
+function fxColorAdd(id){ const c = fxDraft(id).params.colors; c.push(PRESETS[c.length % PRESETS.length]); fxRerender(); }
+function fxColorDel(id, i){ fxDraft(id).params.colors.splice(i, 1); fxRerender(); }
+function fxPalette(id, cols){ fxDraft(id).params.colors = cols.slice(); fxRerender(); }
+function fxLink(id, other){
+  const d = fxDraft(id);
+  d.links = d.links.includes(other) ? d.links.filter(x => x !== other) : [...d.links, other];
+  if (!d.links.length) d.chain = false;
+  fxRerender();
+}
+function fxMsg(t){ const m = $("fx-msg"); if (m) m.textContent = t; }
+async function fxPlay(id){
+  const d = fxDraft(id);
+  const ids = [id, ...d.links];
+  stopSceneUI();
+  try {
+    const r = await api("/api/segments/play", {method: "POST", body: JSON.stringify({device_ids: ids, effect: d.effect, params: d.params, chain: d.chain})});
+    SEG.status = r.status || {};
+    if (r.now) SEG.offset = r.now - Date.now()/1000;
+    ids.forEach(x => { if (effects[x]) delete effects[x]; paintCard(x, true); });
+    paintEffects();
+    fxMsg("▶ " + ((SEG.effects[d.effect]||{}).label || d.effect) + " is running on " + ids.length + " light" + (ids.length > 1 ? "s" : "") + (d.chain ? ", chained." : "."));
+  } catch (e) { fxMsg("Could not start: " + e.message); }
+}
+async function fxStop(id){
+  const d = fxDraft(id);
+  try {
+    const r = await api("/api/segments/stop", {method: "POST", body: JSON.stringify({device_ids: [id, ...d.links]})});
+    SEG.status = r.status || {};
+    fxMsg("Stopped — the light returns to its last whole-fixture colour.");
+    paintAllStrips(true);
+  } catch (e) {}
+}
+
+/* paint pane */
+function paintBuf(id){
+  const n = segCount(id);
+  let b = paintBufs[id];
+  if (!b || b.length !== n) {
+    const f = liveFrame(id);
+    b = f ? f.map(c => SegFX.toHex(c)) : Array(n).fill("#000000");
+    paintBufs[id] = b;
+  }
+  return b;
+}
+function paintPaneHTML(id){
+  return `
+    <div class="dt-sec"><span class="eyebrow">Brush — tap or drag across the lights above</span>
+      <div class="swatches">
+        ${PRESETS.map(c => `<button type="button" class="swatch${brush===c?" sel":""}" style="background:${c}" aria-label="Brush ${c}" aria-pressed="${brush===c}" onclick="setBrush('${c}')"></button>`).join("")}
+        <button type="button" class="swatch${brush==="#000000"?" sel":""}" style="background:#000;border-color:#444" aria-label="Brush off (black)" title="Off" onclick="setBrush('#000000')"></button>
+        <input type="color" value="${esc(brush)}" aria-label="Custom brush colour" onchange="setBrush(this.value)">
+      </div></div>
+    <div class="dt-sec"><span class="eyebrow">Fill</span>
+      <div class="toolbar" style="margin-top:0">
+        <button class="btn sm" onclick="paintFill('${id}','all')">Fill all</button>
+        <button class="btn sm" onclick="paintFill('${id}','alt')">Every other</button>
+        <button class="btn sm" onclick="paintFill('${id}','gradient')">Gradient</button>
+        <button class="btn sm" onclick="paintFill('${id}','rainbow')">Rainbow</button>
+        <button class="btn sm" onclick="paintFill('${id}','clear')">Clear</button>
+      </div>
+      <div class="note">Every-other alternates the brush with the previous fill colour; gradient blends from the first light's colour to the brush.</div>
+    </div>
+    <div class="playrow">
+      <button class="btn primary" onclick="paintSend('${id}')">Apply to lights</button>
+      <label class="btn ghost" style="gap:8px"><input type="checkbox" id="paint-live" ${paintLive ? "checked" : ""} onchange="paintLive=this.checked"> Live</label>
+    </div>
+    <div class="note" id="fx-msg" aria-live="polite">${paintLive ? "Live: every stroke is sent straight to the light." : "Paint, then press Apply."}</div>`;
+}
+let paintLive = true;
+function setBrush(c){ brush = c; renderDetail(); }
+function attachPaint(id){
+  const st = $("stage"); if (!st) return;
+  let down = false;
+  const hit = ev => {
+    const el = document.elementFromPoint(ev.clientX, ev.clientY);
+    const px = el && el.closest && el.closest(".px");
+    if (!px || !st.contains(px)) return;
+    const i = +px.dataset.i, b = paintBuf(id);
+    if (b[i] === brush) return;
+    b[i] = brush;
+    paintStage(b.map(h => SegFX.parseColor(h)));
+    if (paintLive) paintSendSoon(id);
+  };
+  st.addEventListener("pointerdown", ev => { down = true; st.setPointerCapture(ev.pointerId); hit(ev); });
+  st.addEventListener("pointermove", ev => { if (down) hit(ev); });
+  const up = () => { down = false; };
+  st.addEventListener("pointerup", up); st.addEventListener("pointercancel", up);
+}
+function paintFill(id, how){
+  const b = paintBuf(id), n = b.length, brushRgb = SegFX.parseColor(brush);
+  if (how === "all") b.fill(brush);
+  else if (how === "clear") b.fill("#000000");
+  else if (how === "alt") { const other = b[0] === brush ? (b[1] || "#000000") : b[0]; for (let i = 0; i < n; i++) b[i] = i % 2 ? other : brush; }
+  else if (how === "rainbow") for (let i = 0; i < n; i++) b[i] = SegFX.toHex(SegFX.hue(i * 360 / n));
+  else if (how === "gradient") {
+    const a = SegFX.parseColor(b[0] === brush ? "#000000" : b[0]);
+    for (let i = 0; i < n; i++) { const f = n > 1 ? i / (n - 1) : 0; b[i] = SegFX.toHex([0, 1, 2].map(k => Math.round(a[k] + (brushRgb[k] - a[k]) * f))); }
+  }
+  paintStage(b.map(h => SegFX.parseColor(h)));
+  if (paintLive) paintSendSoon(id);
+}
+let _paintTimer = null;
+function paintSendSoon(id){ clearTimeout(_paintTimer); _paintTimer = setTimeout(() => paintSend(id), 150); }
+async function paintSend(id){
+  stopSceneUI();
+  try {
+    const r = await api(`/api/devices/${encodeURIComponent(id)}/segments/paint`, {method: "POST", body: JSON.stringify({pixels: paintBuf(id)})});
+    SEG.status = r.status || SEG.status;
+    if (r.now) SEG.offset = r.now - Date.now()/1000;
+    if (effects[id]) { delete effects[id]; paintEffects(); }
+    paintCard(id, true);
+    fxMsg("Painted " + paintBuf(id).length + " lights.");
+  } catch (e) { fxMsg("Could not paint: " + e.message); }
+}
+
+/* whole-fixture actions end any per-light run in the UI too */
+(function(){
+  const wrap = (name, after) => {
+    const orig = window[name]; if (typeof orig !== "function") return;
+    window[name] = async function(...args){ const r = await orig.apply(this, args); after(...args); return r; };
+  };
+  wrap("setColor", id => { delete SEG.status[id]; paintStaticStrip(id); });
+  wrap("toggleEffect", id => { delete SEG.status[id]; });
+  wrap("power", (id, on) => { delete SEG.status[id]; paintStaticStrip(id); });
+  wrap("allPower", () => { SEG.status = {}; paintAllStrips(true); });
+  wrap("toggleScene", () => { setTimeout(loadSegState, 400); });
+  wrap("gScene", () => { setTimeout(loadSegState, 400); });
+  wrap("emergencyStop", () => { setTimeout(loadSegState, 400); });
+})();
+
+/* ---------- settings: light layout per fixture ---------- */
+function renderSegConfigList(){
+  const host = $("seg-config-list"); if (!host) return;
+  if (!devices.length) { host.innerHTML = `<div class="note">No lights discovered yet — rescan above.</div>`; return; }
+  const kinds = Object.entries(SEG.kinds);
+  host.innerHTML = devices.map(d => {
+    const cfg = SEG.config[d.id];
+    const hint = !cfg && d.segment_hint && SEG.kinds[d.segment_hint] ? `<span class="pill" title="Suggested from the model number">Suggested: ${esc(SEG.kinds[d.segment_hint].label)}</span>` : "";
+    const kind = cfg ? cfg.kind : "";
+    return `<div class="dev-row" id="segcfg-${esc(d.id)}">
+      <div class="dn"><b>${esc(d.name)}</b><span>${esc(d.model)} · ${esc(d.ip)}</span> ${hint}</div>
+      <div class="dev-cfg">
+        <select aria-label="Light layout for ${esc(d.name)}" onchange="segKindChanged('${d.id}', this)">
+          <option value="">Single light (whole fixture)</option>
+          ${kinds.map(([k, v]) => `<option value="${k}" ${kind === k ? "selected" : ""}>${esc(v.label)}</option>`).join("")}
+        </select>
+        <input type="number" min="2" max="255" value="${cfg ? cfg.count : ""}" aria-label="Number of lights" title="Number of lights" placeholder="Lights" ${cfg ? "" : "disabled"}>
+        <label><input type="checkbox" ${cfg && cfg.reverse ? "checked" : ""} ${cfg ? "" : "disabled"}> Reverse</label>
+        <label title="The light blends between neighbouring lights (smoother, softer edges)"><input type="checkbox" ${cfg && cfg.gradient ? "checked" : ""} ${cfg ? "" : "disabled"}> Blend</label>
+        <button class="btn sm primary" onclick="segSave('${d.id}')">Save</button>
+        <button class="btn sm" onclick="segIdentify('${d.id}')" ${cfg ? "" : "disabled"}>Identify</button>
+        <span class="note" style="margin:0" id="segmsg-${esc(d.id)}"></span>
+      </div></div>`;
+  }).join("");
+}
+function segKindChanged(id, sel){
+  const row = $("segcfg-" + id);
+  const inputs = row.querySelectorAll("input");
+  const k = sel.value;
+  inputs.forEach(i => i.disabled = !k);
+  if (k && SEG.kinds[k]) { inputs[0].value = SEG.kinds[k].default; inputs[0].max = SEG.kinds[k].max; }
+}
+async function segSave(id){
+  const row = $("segcfg-" + id);
+  const kind = row.querySelector("select").value;
+  const [count, rev, grad] = row.querySelectorAll("input");
+  const msg = $("segmsg-" + id);
+  try {
+    if (!kind) await api(`/api/devices/${encodeURIComponent(id)}/segments/config`, {method: "DELETE"});
+    else await api(`/api/devices/${encodeURIComponent(id)}/segments/config`, {method: "PUT",
+      body: JSON.stringify({kind, count: +count.value, reverse: rev.checked, gradient: grad.checked})});
+    delete drafts[id]; delete paintBufs[id];
+    await loadSegState();
+    renderLights(); renderSegConfigList();
+    const m = $("segmsg-" + id); if (m) { m.className = "ok"; m.textContent = "✓ Saved"; }
+  } catch (e) { msg.className = "err"; msg.textContent = (() => { try { return JSON.parse(e.message).error; } catch (x) { return e.message; } })(); }
+}
+async function segIdentify(id){
+  const msg = $("segmsg-" + id);
+  try {
+    await api(`/api/devices/${encodeURIComponent(id)}/segments/identify`, {method: "POST"});
+    msg.className = "ok"; msg.textContent = "First light red, last blue — look at the fixture.";
+    loadSegState();
+  } catch (e) { msg.className = "err"; msg.textContent = "Identify failed — is the light reachable?"; }
+}
+
+/* ---------- scene builder: mini preview on your lights ---------- */
+function builderMiniTick(t){
+  const el = $("builder-mini"); if (!el || typeof window.builderMiniFrame !== "function") return;
+  const n = Math.max(6, Math.min(24, devices.length || 8));
+  if (el.children.length !== n) el.innerHTML = "<i></i>".repeat(n);
+  const frame = window.builderMiniFrame(n, t);
+  if (frame) paintStrip(el, frame);
+}
+
+/* ---------- boot ---------- */
+function onDevicesLoaded(){
+  if (!selectedLight && devices.length && window.innerWidth > 900) selectedLight = devices[0].id;
+  if (selectedLight && !devices.some(d => d.id === selectedLight)) selectedLight = null;
+  renderDetail();
+  if (currentTab() === "settings") renderSegConfigList();
+}
+(function(){
+  const want = (location.hash || "").slice(1);
+  let start = "lights";
+  try { start = want || localStorage.getItem(TAB_KEY) || "lights"; } catch (e) { start = want || "lights"; }
+  if (!document.querySelector(`#tabs [data-tab="${start}"]`)) start = "lights";
+  showTab(start);
+  loadSegState().then(() => { renderLights(); });
+  setInterval(() => { if (currentTab() === "lights") loadSegState(); }, 5000);
+})();
 </script>
 <script>
 if ("serviceWorker" in navigator) {
