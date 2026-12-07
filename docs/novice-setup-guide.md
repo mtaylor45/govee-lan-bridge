@@ -1,4 +1,4 @@
-# Novice setup guide — Govee LAN Bridge
+# Novice setup guide — Lightwright
 
 **Who this is for:** you have never set up a server, never used
 Docker, and never typed a command into a terminal before. That is
@@ -1045,6 +1045,6 @@ docker compose down && docker compose up -d
 | First-show evening | `docs/site/first-show.html` in the repo |
 | Troubleshooting reference | `docs/site/troubleshooting.html` in the repo |
 
-*Govee LAN Bridge v1.0.0 · MIT licence. Strobe safety reminder:
+*Lightwright v1.0.0 · MIT licence. Strobe safety reminder:
 strobe is opt-in per preset, capped at 4 Hz by default (8 Hz
 hard), and auto-disables the moment beat lock is lost.*

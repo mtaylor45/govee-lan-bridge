@@ -110,13 +110,13 @@ class DocsRouteTestCase(unittest.TestCase):
     def test_docs_index_served(self):
         resp = self.client.get("/docs")
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("Govee LAN Bridge", resp.get_data(as_text=True))
+        self.assertIn("Lightwright", resp.get_data(as_text=True))
 
     def test_docs_pages_served(self):
         for page in PAGES[1:]:
             resp = self.client.get("/docs/" + page)
             self.assertEqual(resp.status_code, 200, "/docs/" + page)
-            self.assertIn("Govee LAN Bridge", resp.get_data(as_text=True))
+            self.assertIn("Lightwright", resp.get_data(as_text=True))
 
     def test_docs_unknown_page_404s(self):
         self.assertEqual(self.client.get("/docs/nope.html").status_code, 404)

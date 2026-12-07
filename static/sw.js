@@ -1,10 +1,10 @@
-/* Govee Hue — service worker (PWA draft)
+/* Lightwright — service worker (PWA draft)
  *
  * Cache-first for the app shell (UI + icons + manifest), network-only for
  * /api/* so live device state is NEVER served stale. Bump SHELL_CACHE when
  * index.html changes.
  */
-const SHELL_CACHE = "govee-hue-shell-v7";
+const SHELL_CACHE = "govee-hue-shell-v8";
 
 const SHELL_ASSETS = [
   "/",

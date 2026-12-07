@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Govee Hue — LAN Light Control</title>
+<title>Lightwright</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Govee Hue">
+<meta name="apple-mobile-web-app-title" content="Lightwright">
 <script src="/segments.js"></script>
 <style>
   /* ================= tokens ================= */
@@ -56,7 +56,6 @@
     display: flex; align-items: center; gap: 18px; padding: 0 20px;
   }
   .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; white-space: nowrap; }
-  .brand img { width: 28px; height: 28px; border-radius: 8px; }
   .brand .hue { background: linear-gradient(90deg,#ff5f6d,#ffc371,#7c5cff,#22d3ee);
     -webkit-background-clip: text; background-clip: text; color: transparent; }
   #tabs { display: flex; gap: 2px; height: 100%; }
@@ -443,7 +442,7 @@
     /* no backdrop-filter here: it would make the fixed bottom tab bar
        position itself relative to the header instead of the viewport */
     header.app { gap: 10px; padding: 0 12px; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); }
-    .brand .bt { display: none; }
+    .brand { font-size: 15px; }
     #tabs { position: fixed; left: 0; right: 0; bottom: 0; height: calc(58px + env(safe-area-inset-bottom)); background: rgba(11,14,20,.96);
       backdrop-filter: blur(14px); border-top: 1px solid var(--border); justify-content: space-around; padding-bottom: env(safe-area-inset-bottom); z-index: 35; }
     #tabs button { flex-direction: column; gap: 2px; font-size: 10.5px; border-bottom: none; border-top: 2px solid transparent; padding: 0 4px; flex: 1; }
@@ -467,7 +466,7 @@
 <body>
 
 <header class="app">
-  <div class="brand"><img src="/favicon.svg" alt=""><span class="bt"><span class="hue">Govee</span> Hue</span></div>
+  <div class="brand"><span class="bt"><span class="hue">Light</span>wright</span></div>
   <nav id="tabs" role="tablist" aria-label="Sections">
     <button role="tab" data-tab="lights" aria-selected="true"><span class="ti">💡</span><span class="tl">Lights</span></button>
     <button role="tab" data-tab="scenes" aria-selected="false"><span class="ti">🎨</span><span class="tl">Scenes</span></button>
@@ -1023,7 +1022,7 @@
         </div>
         <div class="card">
           <div class="card-head"><h3>About</h3></div>
-          <div class="kv">Govee LAN Bridge <b id="app-version">v1.2.0</b> · scenes run on the bridge — safe to close this tab.</div>
+          <div class="kv">Lightwright <b id="app-version">v1.3.0</b> · scenes run on the bridge — safe to close this tab.</div>
           <div class="toolbar"><a class="btn sm" href="/docs" target="_blank" rel="noopener">📖 Help &amp; setup guide</a>
             <a class="btn sm" href="/guest" target="_blank" rel="noopener">👀 Guest view</a></div>
         </div>
@@ -1032,7 +1031,7 @@
   </div>
 </section>
 
-<footer>Govee LAN Bridge · local network only, nothing phones home</footer>
+<footer>Lightwright · runs on your own network, nothing phones home · not affiliated with Govee</footer>
 </main>
 
 <div id="musicbar" class="floatbar">

@@ -1,6 +1,17 @@
-# Govee LAN Bridge — v1.1.7
+# Lightwright — v1.3.0
 
-A Philips Hue-style web controller for Govee lights, driven over the
+*Light shows for your Govee lights — scenes, per-light effects, music
+sync and scheduled shows — run entirely on your own network.*
+
+> Lightwright is an independent project. It is not affiliated with,
+> endorsed by or sponsored by Govee. "Govee" is used only to say which
+> lights it works with.
+
+<sub>Formerly "Govee LAN Bridge" / "Govee Hue". The repository, Docker
+image and compose service keep the `govee-lan-bridge` name so existing
+installs and commands keep working.</sub>
+
+A web controller for Govee lights, driven over the
 **Govee LAN API** (local UDP — no cloud round-trip, no rate limits,
 no account needed). Dynamic scenes and beat-driven light shows run in
 a server-side engine, so they keep playing even with the browser tab
@@ -104,7 +115,7 @@ open as a bottom sheet.*
   runs, plus beat-lock status and, during music sync, the live
   frame rate and send latency
 - **Per-light effects** — 🕯️ Candle (soft warm flicker) and 🔥 Fireplace
-  (ember reds with bright flares), Hue-style: apply to a single light
+  (ember reds with bright flares): apply to a single light
   from its card and it loops on the bridge until you change that light
 - **Rooms and zones** — group lights any way you like; a light can
   belong to any combination of rooms and zones, nothing is excluded.
@@ -286,7 +297,7 @@ All configuration is environment variables on the bridge service in
 
 | Port | Service |
 |---|---|
-| `8055` | Govee LAN Bridge (web UI + API + docs at `/docs`) |
+| `8055` | Lightwright (web UI + API + docs at `/docs`) |
 | `8095` | Music Assistant (web UI + websocket) |
 
 ## Music library setup (Music Assistant)
@@ -654,7 +665,7 @@ extended-quota access for the analysis endpoint.
 
 The bridge ships as an installable home-screen app — no App Store, no
 native build. On your iPhone, open the bridge URL in Safari → Share →
-Add to Home Screen. It launches fullscreen with the Govee Hue icon and
+Add to Home Screen. It launches fullscreen with the Lightwright icon and
 name, and the bridge keeps running scenes regardless of the phone.
 
 How it is wired: `static/manifest.webmanifest` (name, icons, standalone
@@ -710,7 +721,7 @@ Full troubleshooting guide: [docs/site/troubleshooting.html](docs/site/troublesh
 .
 ├── bridge.py            # Flask app: HTTP <-> Govee LAN, scene/effect/
 │                        # music-sync engines, rooms/zones, presets, Spotify
-├── version.py           # VERSION = "1.2.0" (in GET /api/status + Settings → About)
+├── version.py           # VERSION = "1.3.0" (in GET /api/status + Settings → About)
 ├── patterns.py          # 17 patterns: scene + music-sync + Sprint 2 set
 ├── sequences.py         # SequencesStore (data/sequences/<id>.json)
 ├── sequence_engine.py   # SequenceEngine: timeline playback
@@ -747,7 +758,7 @@ Full troubleshooting guide: [docs/site/troubleshooting.html](docs/site/troublesh
 ├── Dockerfile           # Bridge image (python:3.12-slim + libsndfile for aubio)
 ├── docker-compose.yml   # Bridge + Music Assistant stack (host networking)
 ├── requirements.txt     # flask, websocket-client, numpy, aubio
-├── make_favicon.py      # Regenerates the favicon rasters from favicon.svg
+├── make_favicon.py      # Draws the app icon (SVG + PNG/ICO rasters)
 └── screenshots/         # UI screenshots used in this README
 ```
 

@@ -1,4 +1,4 @@
-# Govee LAN Bridge — container image (design §3).
+# Lightwright — container image (design §3).
 #
 # Host networking is REQUIRED, not optional: Govee discovery uses UDP
 # multicast (239.255.255.250:4001) and control uses UDP to port 4003.

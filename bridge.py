@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Govee LAN Bridge — HTTP <-> Govee LAN (UDP) translator with a dynamic scene engine.
+Lightwright — HTTP <-> Govee LAN (UDP) translator with a dynamic scene engine.
 
 Deployed as a Docker container (see docker-compose.yml) on a Linux host
 on the same LAN/subnet as your Govee lights. For development, running
@@ -476,7 +476,7 @@ class SceneEngine:
 
 
 # ----------------------------------------------------------------------------
-# Per-light effects (Hue-style) — candle & fireplace flicker loops.
+# Per-light effects — candle & fireplace flicker loops.
 # Unlike scenes (one animation across many lights), an effect runs on a
 # single light until something else changes that light.
 # ----------------------------------------------------------------------------

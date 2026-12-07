@@ -1,4 +1,4 @@
-# Contributing to Govee Hue — LAN Light Control
+# Contributing to Lightwright
 
 Thanks for helping. This is a small, hobbyist open-source project: a
 Flask bridge that drives Govee lights over the local LAN API, with
