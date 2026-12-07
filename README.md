@@ -7,10 +7,6 @@ sync and scheduled shows — run entirely on your own network.*
 > endorsed by or sponsored by Govee. "Govee" is used only to say which
 > lights it works with.
 
-<sub>Formerly "Govee LAN Bridge" / "Govee Hue". The repository, Docker
-image and compose service keep the `govee-lan-bridge` name so existing
-installs and commands keep working.</sub>
-
 A web controller for Govee lights, driven over the
 **Govee LAN API** (local UDP — no cloud round-trip, no rate limits,
 no account needed). Dynamic scenes and beat-driven light shows run in
