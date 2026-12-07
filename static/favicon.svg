@@ -1,24 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="rainbow" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ff004c"/>
-      <stop offset=".2" stop-color="#ff8a00"/>
-      <stop offset=".4" stop-color="#ffee00"/>
-      <stop offset=".6" stop-color="#00c853"/>
-      <stop offset=".8" stop-color="#00b0ff"/>
-      <stop offset="1" stop-color="#7c4dff"/>
-    </linearGradient>
-    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="2.4" result="b"/>
-      <feMerge>
-        <feMergeNode in="b"/>
-        <feMergeNode in="b"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="2.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
   </defs>
-  <rect width="64" height="64" rx="14" fill="#0d1117"/>
-  <text x="32" y="47" font-family="Arial, Helvetica, sans-serif" font-size="42"
-        font-weight="900" text-anchor="middle" fill="url(#rainbow)"
-        filter="url(#glow)">G</text>
+  <rect width="64" height="64" rx="14" fill="#0b0e14"/>
+  <path d="M5.0 17.0 Q32.0 41.0 59.0 17.0" fill="none" stroke="#3a4560" stroke-width="2" stroke-linecap="round"/>
+  <line x1="9.32" y1="20.53" x2="9.32" y2="23.33" stroke="#3a4560" stroke-width="2"/>
+  <circle cx="9.32" cy="27.53" r="5.2" fill="#ff3b5c" filter="url(#glow)"/>
+  <circle cx="7.72" cy="25.73" r="1.5" fill="#ffffff" fill-opacity=".55"/>
+  <line x1="20.66" y1="26.88" x2="20.66" y2="29.68" stroke="#3a4560" stroke-width="2"/>
+  <circle cx="20.66" cy="33.88" r="5.2" fill="#ffb020" filter="url(#glow)"/>
+  <circle cx="19.06" cy="32.08" r="1.5" fill="#ffffff" fill-opacity=".55"/>
+  <line x1="32.00" y1="29.00" x2="32.00" y2="31.80" stroke="#3a4560" stroke-width="2"/>
+  <circle cx="32.00" cy="36.00" r="5.2" fill="#3ddc84" filter="url(#glow)"/>
+  <circle cx="30.40" cy="34.20" r="1.5" fill="#ffffff" fill-opacity=".55"/>
+  <line x1="43.34" y1="26.88" x2="43.34" y2="29.68" stroke="#3a4560" stroke-width="2"/>
+  <circle cx="43.34" cy="33.88" r="5.2" fill="#22d3ee" filter="url(#glow)"/>
+  <circle cx="41.74" cy="32.08" r="1.5" fill="#ffffff" fill-opacity=".55"/>
+  <line x1="54.68" y1="20.53" x2="54.68" y2="23.33" stroke="#3a4560" stroke-width="2"/>
+  <circle cx="54.68" cy="27.53" r="5.2" fill="#8b6cff" filter="url(#glow)"/>
+  <circle cx="53.08" cy="25.73" r="1.5" fill="#ffffff" fill-opacity=".55"/>
 </svg>

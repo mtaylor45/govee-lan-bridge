@@ -1,4 +1,4 @@
-# Govee LAN Bridge — container image (design §3).
+# Lightwright — container image (design §3).
 #
 # Host networking is REQUIRED, not optional: Govee discovery uses UDP
 # multicast (239.255.255.250:4001) and control uses UDP to port 4003.
@@ -40,7 +40,7 @@ COPY bridge.py ma_client.py music_sync.py presets.py version.py \
      auto_choreo.py custom_scenes.py emergency.py layout.py \
      patterns.py plexamp.py preview.py scheduler.py \
      sequence_engine.py sequence_sharing.py sequences.py \
-     show_state.py shows.py transitions.py .
+     segments.py show_state.py shows.py transitions.py .
 COPY audio ./audio
 COPY static ./static
 COPY docs ./docs

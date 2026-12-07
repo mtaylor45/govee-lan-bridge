@@ -1,4 +1,4 @@
-# Govee LAN Bridge + Music Assistant — containerised stack (design §3).
+# Lightwright + Music Assistant — containerised stack (design §3).
 #
 # Host networking is REQUIRED, not optional, for both services:
 # - Govee discovery uses UDP multicast (239.255.255.250:4001) and

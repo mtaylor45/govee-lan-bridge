@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Govee LAN Bridge — HTTP <-> Govee LAN (UDP) translator with a dynamic scene engine.
+Lightwright — HTTP <-> Govee LAN (UDP) translator with a dynamic scene engine.
 
 Deployed as a Docker container (see docker-compose.yml) on a Linux host
 on the same LAN/subnet as your Govee lights. For development, running
@@ -73,6 +73,9 @@ from version import VERSION
 # module — a missing one must fail loudly at startup, never
 # silently degrade.
 from sequence_sharing import import_sequence_from_url
+# Per-light control for multi-light fixtures (ground lights, spotlight
+# kits, permanent lights). Opt-in per device; see segments.py.
+import segments as seg
 
 
 # Paths are plain source-tree paths: the app runs from source inside
@@ -473,7 +476,7 @@ class SceneEngine:
 
 
 # ----------------------------------------------------------------------------
-# Per-light effects (Hue-style) — candle & fireplace flicker loops.
+# Per-light effects — candle & fireplace flicker loops.
 # Unlike scenes (one animation across many lights), an effect runs on a
 # single light until something else changes that light.
 # ----------------------------------------------------------------------------
@@ -602,6 +605,8 @@ def send_color(device_id, r, g, b):
         dev = devices.get(device_id)
     if not dev:
         raise KeyError(device_id)
+    # Last writer wins: a whole-device colour ends any per-light run.
+    segment_engine.release(device_id)
     udp_send(dev["ip"], cmd_color(r, g, b), timeout=0.5)
 
 
@@ -705,6 +710,8 @@ def api_devices():
         dd = dict(d)
         dd["rooms"] = r
         dd["zones"] = z
+        dd["segments"] = segment_store.get(d["id"])
+        dd["segment_hint"] = seg.model_hint(d.get("model"))
         out.append(dd)
     return jsonify(out)
 
@@ -748,6 +755,7 @@ def api_effect(dev_id):
         auto_choreographer.stop()
         sequence_engine.stop()
         show_runner.stop()
+        segment_engine.release(dev_id)
         udp_send(dev["ip"], cmd_turn(1), timeout=0.8)
         effects.start(dev_id, effect)
         return jsonify({"ok": True, "effect": effect})
@@ -757,6 +765,7 @@ def api_effect(dev_id):
 
 @app.route("/api/devices/<dev_id>/power", methods=["POST"])
 def api_power(dev_id):
+    segment_engine.release(dev_id)
     engine.stop()
     music_sync.stop()
     auto_choreographer.stop()
@@ -788,6 +797,7 @@ def api_brightness(dev_id):
 
 @app.route("/api/devices/<dev_id>/color", methods=["POST"])
 def api_color(dev_id):
+    segment_engine.release(dev_id)
     engine.stop()
     music_sync.stop()
     auto_choreographer.stop()
@@ -806,6 +816,7 @@ def api_color(dev_id):
 
 @app.route("/api/devices/<dev_id>/color-temp", methods=["POST"])
 def api_color_temp(dev_id):
+    segment_engine.release(dev_id)
     engine.stop()
     music_sync.stop()
     auto_choreographer.stop()
@@ -955,7 +966,8 @@ def api_emergency_stop():
     reported in the summary, not as an error."""
     ctx = {
         "stop_scene": engine.stop,
-        "stop_effects": effects.stop_all,
+        "stop_effects": lambda: (effects.stop_all(),
+                                 segment_engine.stop_all()),
         "stop_music_sync": lambda: (music_sync.stop(), sync_stop(),
                                     auto_choreographer.stop()),
         "stop_sequence": sequence_engine.stop,
@@ -975,6 +987,7 @@ def api_status():
     layout = layout_store.get()
     return jsonify({"version": VERSION, "devices": count, "scene": engine.status(),
                     "effects": effects.status(),
+                    "segments": segment_engine.status(),
                     "rooms": len(rooms), "zones": len(zones),
                     "sync": sync_status_public(),
                     "music_sync": music_sync.status(),
@@ -1027,6 +1040,12 @@ def _preview_frames():
             frames["effects"] = _engine_last_frame(effects)
     except Exception:
         pass
+    try:
+        seg_frame = segment_engine.last_frame
+        if seg_frame:
+            frames["effects"] = dict(frames["effects"], **seg_frame)
+    except Exception:
+        pass
     return frames
 
 
@@ -1074,6 +1093,123 @@ def save_store():
 
 
 load_store()
+
+
+# ----------------------------------------------------------------------------
+# Per-light (segment) control — see segments.py.
+# ----------------------------------------------------------------------------
+
+def _device_ip(device_id):
+    with devices_lock:
+        dev = devices.get(device_id)
+    return dev["ip"] if dev else None
+
+
+segment_store = seg.SegmentConfigStore(os.path.join(DATA_DIR, "segments.json"))
+segment_engine = seg.SegmentEngine(seg.RazerTransport(DEVICE_PORT),
+                                   _device_ip, segment_store.get)
+
+
+def _stop_engines_for_segments(dev_ids):
+    """Per-light runs own their lights: stop engines that would fight."""
+    engine.stop()
+    music_sync.stop()
+    auto_choreographer.stop()
+    sequence_engine.stop()
+    show_runner.stop()
+    for d in dev_ids:
+        effects.stop(d)
+
+
+def _segments_state():
+    return {"kinds": seg.KINDS, "effects": seg.EFFECTS,
+            "defaults": seg.public_params(
+                seg.normalise_params(seg.DEFAULT_PARAMS)),
+            "config": segment_store.all(),
+            "status": segment_engine.status(),
+            "now": time.time()}
+
+
+@app.route("/api/segments", methods=["GET"])
+def api_segments():
+    return jsonify(_segments_state())
+
+
+@app.route("/api/devices/<dev_id>/segments/config", methods=["PUT"])
+def api_segments_config_put(dev_id):
+    if _device_ip(dev_id) is None:
+        return jsonify({"error": "unknown device"}), 404
+    body = request.get_json(force=True, silent=True) or {}
+    segment_engine.release(dev_id)
+    cfg, err = segment_store.set(dev_id, body)
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify(cfg)
+
+
+@app.route("/api/devices/<dev_id>/segments/config", methods=["DELETE"])
+def api_segments_config_delete(dev_id):
+    segment_engine.release(dev_id)
+    segment_store.delete(dev_id)
+    return jsonify({"ok": True})
+
+
+def _segment_play(dev_ids, effect, params, chain):
+    _stop_engines_for_segments(dev_ids)
+    for d in dev_ids:
+        ip = _device_ip(d)
+        if ip:
+            udp_send(ip, cmd_turn(1), timeout=0.5, wait_reply=False)
+    st, err = segment_engine.play(dev_ids, effect, params, chain=chain)
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify({"ok": True, "status": st, "now": time.time()})
+
+
+@app.route("/api/segments/play", methods=["POST"])
+def api_segments_play():
+    """Body: {device_ids: [...], effect, params: {...}, chain: bool}."""
+    body = request.get_json(force=True, silent=True) or {}
+    ids = body.get("device_ids") or []
+    if not isinstance(ids, list) or not ids:
+        return jsonify({"error": "device_ids required"}), 400
+    return _segment_play([str(i) for i in ids], body.get("effect"),
+                         body.get("params") or {}, bool(body.get("chain")))
+
+
+@app.route("/api/devices/<dev_id>/segments/paint", methods=["POST"])
+def api_segments_paint(dev_id):
+    """Body: {pixels: ["#rrggbb", ...]} — one colour per light."""
+    body = request.get_json(force=True, silent=True) or {}
+    pixels = body.get("pixels")
+    if not isinstance(pixels, list) or not pixels:
+        return jsonify({"error": "pixels required"}), 400
+    return _segment_play([dev_id], "static", {"pixels": pixels}, False)
+
+
+@app.route("/api/devices/<dev_id>/segments/identify", methods=["POST"])
+def api_segments_identify(dev_id):
+    """First light red, last light blue, the rest dim green — so the
+    owner can check the light count and which end is the start."""
+    cfg = segment_store.get(dev_id)
+    if not cfg:
+        return jsonify({"error": "no light layout set up"}), 400
+    n = cfg["count"]
+    pixels = ["#003c00"] * n
+    pixels[0] = "#ff0000"
+    pixels[-1] = "#0000ff"   # "reverse" is applied by the engine, so
+    # red marks the start as the owner sees it: flip "reverse" until
+    # red sits at the end the effects should start from.
+    return _segment_play([dev_id], "static", {"pixels": pixels}, False)
+
+
+@app.route("/api/segments/stop", methods=["POST"])
+def api_segments_stop():
+    """Body: {device_ids: [...]} or {} for every per-light run."""
+    body = request.get_json(force=True, silent=True) or {}
+    ids = body.get("device_ids")
+    segment_engine.stop(ids if isinstance(ids, list) else None)
+    return jsonify({"ok": True, "status": segment_engine.status()})
 
 # ----------------------------------------------------------------------------
 # Sprint 4 (layout / preview / custom scenes) stores.
@@ -1299,6 +1435,7 @@ def _settle_lights():
     """'off' state: everything stopped, lights on a calm static scene."""
     engine.stop()
     effects.stop_all()
+    segment_engine.stop_all()
     music_sync.stop()
     auto_choreographer.stop()
     sync_stop()

@@ -1,1 +1,1 @@
-"""Audio analysis for the Govee LAN Bridge music sync (design §5)."""
+"""Audio analysis for Lightwright music sync (design §5)."""
