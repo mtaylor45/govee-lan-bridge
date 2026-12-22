@@ -724,7 +724,7 @@ function renderLights() {
   document.querySelector('[data-tab="lights"].tab-panel .head-actions').hidden = !n0;
   if (!n0) {
     cardsKey = "";
-    if (!$("conn").classList.contains("ok")) { el.innerHTML = ""; return;   // the banner already says why }
+    if (!$("conn").classList.contains("ok")) { el.innerHTML = ""; return; }   // the banner already says why
     el.innerHTML = `<div class="empty">No lights found yet. Turn on <b>LAN Control</b> in the Govee Home app
       (device → settings gear → LAN Control), then open <a href="#" onclick="showTab('settings','devices');return false">Settings, Lights</a> and scan again.</div>`;
     if (typeof renderDetail === "function") renderDetail();

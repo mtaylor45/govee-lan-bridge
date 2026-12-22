@@ -17,6 +17,8 @@ without the bridge import.
 
 import os
 import re
+import shutil
+import subprocess
 import sys
 import unittest
 
@@ -182,6 +184,19 @@ class TestIndexAccessibility(unittest.TestCase):
     def test_index_reads_schedule_entries(self):
         # GET /api/schedule answers {"entries": [...]}, not a bare list.
         self.assertIn("(r && r.entries)", self.html)
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_scripts_parse(self):
+        # One stray character stops the whole page, and nothing else here
+        # runs the scripts.
+        blocks = re.findall(r"<script>(.*?)</script>", self.html, re.S)
+        blocks += [_read(os.path.join(ROOT, "static", n))
+                   for n in ("lightwright-ui.js", "house.js", "sw.js")]
+        self.assertGreater(len(blocks), 5)
+        for code in blocks:
+            r = subprocess.run(["node", "--check", "-"], input=code,
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr[:400])
 
     def test_index_uses_icons_not_emoji(self):
         # Emoji look different on every device and are read aloud.
