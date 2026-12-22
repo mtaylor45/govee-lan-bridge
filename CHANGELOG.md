@@ -4,6 +4,18 @@ All notable changes to the Govee LAN Bridge, newest first. Dates are
 when the work landed. The project is Docker-only; upgrade with
 `git pull` + `docker compose up --build -d` (see README).
 
+## Unreleased
+
+- **Emergency stop is one tap.** The header button no longer asks for a
+  second tap, and it shows "Stopped" on whichever tab you are on.
+- **The app opens offline.** One wrong path stopped the service
+  worker from ever installing. It also now loads the newest UI first
+  and uses the saved copy only when the bridge cannot be reached.
+  Browsers run service workers only over HTTPS or on localhost, so a
+  plain `http://<host>:8055` address does not get offline support.
+- **Reduce motion follows your device** until you change the switch in
+  Settings → Display & about; after that your choice wins.
+
 ## 1.3.0 — 2026-12-07 (New name: Lightwright)
 
 - **Renamed to Lightwright.** "Govee Hue" and "Govee LAN Bridge" are

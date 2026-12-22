@@ -3145,13 +3145,21 @@ function reduceMotionOn(){
 function initReduceMotion(){
   const t = document.getElementById("reduce-motion-toggle");
   if(!t) return;
+  // Follow the device's Reduce Motion setting until this switch is used;
+  // after that the choice made here wins.
+  const system = window.matchMedia("(prefers-reduced-motion: reduce)");
   let saved = null;
   try{ saved = localStorage.getItem("govee-reduce-motion"); }catch(e){}
-  t.checked = saved === "1";
-  document.body.classList.toggle("reduce-motion", t.checked);
-  t.addEventListener("change", function(){
+  function apply(){
+    t.checked = saved === null ? system.matches : saved === "1";
     document.body.classList.toggle("reduce-motion", t.checked);
-    try{ localStorage.setItem("govee-reduce-motion", t.checked ? "1" : "0"); }catch(e){}
+  }
+  apply();
+  system.addEventListener("change", function(){ apply(); drawLayout(); });
+  t.addEventListener("change", function(){
+    saved = t.checked ? "1" : "0";
+    try{ localStorage.setItem("govee-reduce-motion", saved); }catch(e){}
+    apply();
     drawLayout();
   });
 }
