@@ -1,6 +1,6 @@
 # Lightwright: Liquid Glass redesign
 
-Status: phase 0 shipped. Phases 1 to 4 are built in the dark theme. Written 22 December 2026 against `96dfaf5` (v1.3.0).
+Status: phase 0 shipped. Phases 1 to 4 are built, in dark and light. Written 22 December 2026 against `96dfaf5` (v1.3.0).
 
 Built differently from the plan below:
 

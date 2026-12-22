@@ -27,6 +27,10 @@ when the work landed. The project is Docker-only; upgrade with
   edited or deleted from the app.
 - **Fixed:** a speed change made just before stopping a scene could start
   it again; the Enter key now opens a sequence step.
+- **Light theme.** Settings → Appearance → Theme: Auto, Light or Dark.
+  Dark is the default; Auto follows the device. The house, the strips and
+  the map stay on a dark background in both, so light colours look right.
+  The guest page is always dark.
 - New setting: Glass, Clear or Solid. Solid suits wall displays.
 - **Emergency stop is one tap.** The header button no longer asks for a
   second tap, and it shows "Stopped" on whichever tab you are on.

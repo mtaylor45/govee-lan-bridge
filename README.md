@@ -87,6 +87,10 @@ open as a bottom sheet.*
   photo, appearance) lives in **Settings**, behind the gear on phones
   and at the foot of the sidebar on wide screens. The red Stop button
   is on every screen and always one tap.
+- **Dark, light or automatic** — dark by default; change it under
+  Settings → Appearance.
+
+  ![Light theme](screenshots/09-light-theme.png)
 - **Light cards** — per-light power, brightness slider and a live
   strip of the fixture's colours; tap a card for colour presets,
   custom picker, colour temperature (2000–9000 K) and effects
