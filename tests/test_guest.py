@@ -169,6 +169,31 @@ class TestIndexAccessibility(unittest.TestCase):
                          r'id="estop-btn" onclick="emergencyStop\(\)"')
         self.assertNotIn("Tap again to confirm stop", self.html)
 
+    def test_index_schedule_days_match_the_scheduler(self):
+        # scheduler.py counts from Monday (Mon=0). The page once counted
+        # from Sunday, so a run set for Friday played on Saturday.
+        for value, day in enumerate(("Mon", "Tue", "Wed", "Thu",
+                                     "Fri", "Sat", "Sun")):
+            self.assertIn('<input type="checkbox" value="%d"> %s</label>'
+                          % (value, day), self.html)
+        self.assertIn('const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", '
+                      '"Fri", "Sat", "Sun"]', self.html)
+
+    def test_index_reads_schedule_entries(self):
+        # GET /api/schedule answers {"entries": [...]}, not a bare list.
+        self.assertIn("(r && r.entries)", self.html)
+
+    def test_index_uses_icons_not_emoji(self):
+        # Emoji look different on every device and are read aloud.
+        found = re.findall("[\u2600-\u27bf\ufe0f"
+                           "\U0001f000-\U0001faff]", self.html)
+        self.assertEqual(found, [])
+        icons = _read(os.path.join(ROOT, "static", "icons.svg"))
+        used = set(re.findall(r'icons\.svg#([a-z]+)"', self.html))
+        used |= set(re.findall(r'\bic\("([a-z]+)"\)', self.html))
+        for name in used:
+            self.assertIn('<symbol id="%s"' % name, icons)
+
     def test_index_strobe_warnings_exist_before_strobe_can_start(self):
         # Strobe is labelled opt-in with its caps in the preset form,
         # the auto-DJ form, and the sequence step editor, and the

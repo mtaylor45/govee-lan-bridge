@@ -6,6 +6,28 @@ when the work landed. The project is Docker-only; upgrade with
 
 ## Unreleased
 
+- **New look, dark theme.** The whole app is redrawn on one shared style
+  (`static/lightwright.css`): the light is the content, the glass is the
+  control. Four tabs instead of six (the map is now a view of Lights,
+  Settings sits behind the gear), a sidebar on wide screens, one
+  now-playing capsule, and icons instead of emoji. The plan is in
+  `docs/LIQUID-GLASS-REDESIGN.md`.
+- **Your house at the top of Lights**, lit in the colours your fixtures
+  are showing, on your own photo if you have added one.
+- **Dim any light from its card, on phones too.** Each strip shows the
+  real lights in that fixture. The bridge cannot read brightness back
+  from a light, so a level shows only once you have set it here.
+- **Stop reports back on every screen**, with a button to turn the
+  schedule back on.
+- **Fixed: schedules ran a day late.** The page counted days from Sunday
+  and the scheduler from Monday, so a run set for Friday played on
+  Saturday. New runs are right. **Check runs saved before this version:**
+  they now show the days they really play on.
+- **Fixed: saved schedule runs were never listed**, so they could not be
+  edited or deleted from the app.
+- **Fixed:** a speed change made just before stopping a scene could start
+  it again; the Enter key now opens a sequence step.
+- New setting: Glass, Clear or Solid. Solid suits wall displays.
 - **Emergency stop is one tap.** The header button no longer asks for a
   second tap, and it shows "Stopped" on whichever tab you are on.
 - **The app opens offline.** One wrong path stopped the service
@@ -14,7 +36,7 @@ when the work landed. The project is Docker-only; upgrade with
   Browsers run service workers only over HTTPS or on localhost, so a
   plain `http://<host>:8055` address does not get offline support.
 - **Reduce motion follows your device** until you change the switch in
-  Settings → Display & about; after that your choice wins.
+  Settings → Appearance; after that your choice wins.
 
 ## 1.3.0 — 2026-12-07 (New name: Lightwright)
 

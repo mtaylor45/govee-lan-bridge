@@ -6,13 +6,18 @@
  * worker does not install (tests/test_service_worker.py). Bump SHELL_CACHE
  * when the list changes.
  */
-const SHELL_CACHE = "govee-hue-shell-v9";
+const SHELL_CACHE = "govee-hue-shell-v10";
 
 const SHELL_ASSETS = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
   "/segments.js",
+  "/lightwright.css",
+  "/app.css",
+  "/lightwright-ui.js",
+  "/house.js",
+  "/icons.svg",
   "/favicon.svg",
   "/favicon.ico",
   "/favicon.png",

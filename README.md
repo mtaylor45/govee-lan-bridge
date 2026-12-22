@@ -69,7 +69,7 @@ beat grid.*
 
 ![Settings](screenshots/07-settings-devices.png)
 
-*Settings → Devices: discovery, manual add, and the light layout of
+*Settings → Lights: discovery, manual add, and the light layout of
 each fixture with Identify.*
 
 <img src="screenshots/08-phone.png" alt="Phone layout" width="300">
@@ -79,15 +79,14 @@ open as a bottom sheet.*
 
 ## Features
 
-- **Tabbed interface** — Lights · Scenes · Music · Shows · Map ·
-  Settings, laid out top-to-bottom in workflow order. Each tab pairs a
-  list with a side panel (lights + light controls, scenes + scene
-  builder, shows / schedule + their editor) so the everyday controls
-  fit on one screen. One-time setup (discovery, fixture layouts, rooms
-  and zones, Spotify / Plexamp, map photo, display) lives in
-  **Settings**. On a phone the tabs move to a bottom bar and the light
-  controls open as a bottom sheet. Emergency stop is always in the
-  header.
+- **Four tabs** — Lights · Scenes · Music · Shows. Lights opens on
+  your house, lit in the colours your fixtures are showing, with a map
+  view beside the list. Tap anything to open its controls: a sheet on
+  phones, a panel beside the page on wide screens. One-time setup
+  (discovery, fixture layouts, rooms and zones, Spotify / Plexamp, map
+  photo, appearance) lives in **Settings**, behind the gear on phones
+  and at the foot of the sidebar on wide screens. The red Stop button
+  is on every screen and always one tap.
 - **Light cards** — per-light power, brightness slider and a live
   strip of the fixture's colours; tap a card for colour presets,
   custom picker, colour temperature (2000–9000 K) and effects
@@ -98,7 +97,7 @@ open as a bottom sheet.*
   breathe) with your own colours, speed, length, gap, tail and
   direction, chain several fixtures into one long string so a chase
   flows from one into the next, or paint lights one by one. Opt-in
-  per fixture in Settings → Devices; see
+  per fixture in Settings → Lights; see
   [Per-light control](#per-light-control).
 - **Scene gallery** — 12 one-tap dynamic scenes, grouped by occasion:
   - 🎃 Halloween: Haunted Mansion, Jack-o'-Lantern, Witch's Brew, Blood Moon, Phantom Chase
@@ -717,7 +716,7 @@ Full troubleshooting guide: [docs/site/troubleshooting.html](docs/site/troublesh
 .
 ├── bridge.py            # Flask app: HTTP <-> Govee LAN, scene/effect/
 │                        # music-sync engines, rooms/zones, presets, Spotify
-├── version.py           # VERSION = "1.3.0" (in GET /api/status + Settings → About)
+├── version.py           # VERSION = "1.3.0" (in GET /api/status + Settings → Appearance and about)
 ├── patterns.py          # 17 patterns: scene + music-sync + Sprint 2 set
 ├── sequences.py         # SequencesStore (data/sequences/<id>.json)
 ├── sequence_engine.py   # SequenceEngine: timeline playback
@@ -791,7 +790,7 @@ caveats: [docs/segment-control-spike.md](docs/segment-control-spike.md).
 
 Setting a fixture up (once):
 
-1. **Settings → Devices → Light layout per fixture.** Pick the kind
+1. **Settings → Lights → Lights inside each fixture.** Pick the kind
    (Ground lights, Spotlights, Permanent lights, LED strip, …) and the
    number of lights. Nothing per-light is sent to a fixture until you
    do this.
