@@ -185,6 +185,12 @@ class TestIndexAccessibility(unittest.TestCase):
         # GET /api/schedule answers {"entries": [...]}, not a bare list.
         self.assertIn("(r && r.entries)", self.html)
 
+    def test_index_theme_choices_and_default(self):
+        for value in ("auto", "day", "night"):
+            self.assertIn('role="radio" data-value="%s"' % value, self.html)
+        ui = _read(os.path.join(ROOT, "static", "lightwright-ui.js"))
+        self.assertIn('theme: "night"', ui)   # dark unless chosen otherwise
+
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_scripts_parse(self):
         # One stray character stops the whole page, and nothing else here
