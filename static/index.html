@@ -77,10 +77,7 @@
     padding: 8px 14px; border-radius: 10px; cursor: pointer; white-space: nowrap;
   }
   #estop-btn:hover { background: var(--danger); color: #fff; }
-  #estop-btn.armed { background: var(--warn); border-color: var(--warn); color: #14100a;
-    animation: estop-pulse .6s ease-in-out infinite alternate; }
-  @keyframes estop-pulse { from { transform: scale(1); } to { transform: scale(1.05); } }
-  #estop-btn:disabled { opacity: .45; cursor: default; animation: none; }
+  #estop-btn:disabled { opacity: .45; cursor: default; }
 
   main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 0; }
   .tab-panel[hidden], .sub-panel[hidden] { display: none !important; }
@@ -477,7 +474,7 @@
   </nav>
   <div class="hdr-right">
     <div id="conn"><span class="dot"></span><span id="conn-text">connecting…</span></div>
-    <button id="estop-btn" onclick="emergencyStopTap()" title="Stops every scene, effect, sequence and show and lands a calm static colour">■ Emergency stop</button>
+    <button id="estop-btn" onclick="emergencyStop()" title="Stops every scene, effect, sequence and show and lands a calm static colour">■ Emergency stop</button>
   </div>
 </header>
 
@@ -2618,8 +2615,7 @@ let showStateAvailable = true;
 let autodjAvailable = true;
 let autodjActive = false;
 let plexampAvailable = true;
-let estopArmed = false;
-let estopArmTimer = null;
+let estopResetTimer = null;
 
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -3043,28 +3039,15 @@ async function savePlexampConfig(){
 }
 
 /* ---- emergency stop ---- */
-function estopDisarm(){
-  estopArmed = false;
-  if(estopArmTimer){ clearTimeout(estopArmTimer); estopArmTimer = null; }
+// One tap stops, always: no arming step, no confirmation.
+function estopReset(){
+  if(estopResetTimer){ clearTimeout(estopResetTimer); estopResetTimer = null; }
   const b = $("estop-btn");
-  b.classList.remove("armed");
   b.textContent = "■ Emergency stop";
   b.disabled = false;
 }
-function emergencyStopTap(){
-  if(!estopArmed){
-    // First tap arms; second tap (within 5 s) confirms.
-    estopArmed = true;
-    const b = $("estop-btn");
-    b.classList.add("armed");
-    b.textContent = "Tap again to confirm stop";
-    estopArmTimer = setTimeout(estopDisarm, 5000);
-    return;
-  }
-  estopDisarm();
-  emergencyStop();
-}
 async function emergencyStop(){
+  estopReset();
   const b = $("estop-btn");
   b.disabled = true;
   b.textContent = "Stopping…";
@@ -3072,8 +3055,8 @@ async function emergencyStop(){
   try {
     r = await api("/api/emergency-stop", {method: "POST"});
   } catch(e){
+    estopReset();
     alert("Emergency stop failed: " + seqErrMsg(e));
-    estopDisarm();
     return;
   }
   const errs = (r.errors || []).filter(Boolean);
@@ -3083,8 +3066,10 @@ async function emergencyStop(){
     `schedule disarmed: <b>${r.disarmed ? "yes" : "no"}</b>` +
     (errs.length ? `<br><span class="err">Errors: ${esc(errs.join("; "))}</span>` : "");
   $("rearm-row").style.display = "";
+  // The details live in Shows → Tonight; the button says it worked on every tab.
   b.disabled = false;
-  b.textContent = "■ Emergency stop";
+  b.textContent = errs.length || !r.static_sent ? "⚠ Stopped with errors" : "■ Stopped";
+  estopResetTimer = setTimeout(estopReset, 4000);
   loadShowState();
   loadScheduleUI();
 }

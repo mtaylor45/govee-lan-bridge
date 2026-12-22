@@ -163,6 +163,12 @@ class TestIndexAccessibility(unittest.TestCase):
         self.assertIn('id="showstate-note"', self.html)
         self.assertIn('id="sched-next"', self.html)
 
+    def test_index_emergency_stop_is_one_tap(self):
+        # The header button calls the stop directly, with no arming step.
+        self.assertRegex(self.html,
+                         r'id="estop-btn" onclick="emergencyStop\(\)"')
+        self.assertNotIn("Tap again to confirm stop", self.html)
+
     def test_index_strobe_warnings_exist_before_strobe_can_start(self):
         # Strobe is labelled opt-in with its caps in the preset form,
         # the auto-DJ form, and the sequence step editor, and the
