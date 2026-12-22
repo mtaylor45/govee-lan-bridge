@@ -2,81 +2,46 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Guest view — Lightwright light show</title>
 <meta name="description" content="Read-only guest view of the Lightwright light show: what's playing now and when the next show runs.">
+<meta name="theme-color" content="#0b0e14">
 <style>
-  :root {
-    --bg: #0b0e13;
-    --card: #161b22;
-    --border: #2a3342;
-    --text: #f2f5f9;
-    --muted: #aab6c6;
-    --accent: #7c5cff;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    background: var(--bg); color: var(--text);
-    min-height: 100vh; padding: 20px 16px 40px;
-    -webkit-text-size-adjust: 100%;
-  }
-  main { max-width: 640px; margin: 0 auto; }
-  header { text-align: center; margin-bottom: 8px; }
-  h1 { font-size: 28px; font-weight: 700; letter-spacing: .3px; }
-  h1 .hue {
-    background: linear-gradient(90deg,#ff5f6d,#ffc371,#7c5cff,#00d4ff);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  .readonly {
-    text-align: center; color: var(--muted); font-size: 15px;
-    margin-bottom: 20px;
-  }
-  .card {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: 16px; padding: 20px; margin-bottom: 14px;
-  }
-  .card h2 {
-    font-size: 13px; text-transform: uppercase; letter-spacing: 1.4px;
-    color: var(--muted); margin-bottom: 10px;
-  }
-  .big { font-size: 26px; font-weight: 700; line-height: 1.25; }
-  .sub { font-size: 17px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
-  .state-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .badge {
-    display: inline-block; font-size: 18px; font-weight: 700;
-    border: 2px solid var(--border); border-radius: 999px; padding: 6px 18px;
-  }
-  .badge.off { color: #aab6c6; }
-  .badge.attract { color: #00d4ff; border-color: #00d4ff; }
-  .badge.show { color: #b7a6ff; border-color: var(--accent); }
-  .kv { display: flex; justify-content: space-between; gap: 16px;
-        font-size: 17px; padding: 7px 0; }
-  .kv + .kv { border-top: 1px solid var(--border); }
-  .kv .k { color: var(--muted); flex-shrink: 0; }
+  /* One self-contained file on purpose: visitors load nothing else. These are the dark
+     values from lightwright.css. Type is larger than the app's: it is read across a street. */
+  :root { color-scheme: dark; --ground: #0b0e14; --surface: #151a23; --ink: #f2f4f8; --ink-2: #b4bdcb; --line: #2b3443; --stage: #05070b; --live: #4ade98; --stop-ink: #ff9296; }
+  @media (prefers-contrast: more) { :root { --ground: #000000; --surface: #0d1118; --ink: #ffffff; --ink-2: #dfe5ee; --line: #97a2b4; --stage: #05070b; --live: #8ff0c0; --stop-ink: #ffc2c4; } }
+  * { box-sizing: border-box; margin: 0; }
+  h1 { font-size: 2.125rem; line-height: 2.5625rem; font-weight: 700; letter-spacing: -.02em; }
+  body { font: 400 1.0625rem/1.375rem ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--ground); min-height: 100vh; padding: calc(28px + env(safe-area-inset-top)) 16px 40px; -webkit-text-size-adjust: 100%; }
+  main { max-width: 640px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  header { padding: 0 4px 6px; }
+  .readonly { margin-top: 4px; color: var(--ink-2); }
+  .card { padding: 20px; border-radius: 22px; background: var(--surface); }
+  .card h2 { font-size: 1.0625rem; line-height: 1.375rem; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+  .big { font-size: 1.875rem; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .sub { font-size: 1.125rem; line-height: 1.5rem; color: var(--ink-2); margin-top: 6px; }
+  .sub:empty { display: none; }
+  .badge { font-size: 1.5rem; line-height: 2rem; font-weight: 700; }
+  .badge.show, .badge.attract { color: var(--live); }
+  .kv { display: flex; justify-content: space-between; gap: 16px; font-size: 1.125rem; line-height: 1.5rem; padding: 10px 0; }
+  .kv + .kv { border-top: 1px solid var(--line); }
+  .kv .k { color: var(--ink-2); flex-shrink: 0; }
   .kv .v { text-align: right; font-weight: 600; }
-  .dots { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
-  .dots .dot {
-    width: 26px; height: 26px; border-radius: 50%;
-    background: #2a3342; border: 2px solid var(--border);
-  }
-  .note { font-size: 15px; color: var(--muted); line-height: 1.5; }
-  .conn { text-align: center; font-size: 14px; color: var(--muted); margin-top: 18px; }
-  .conn .bad { color: #ffb000; font-weight: 600; }
-  footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 24px; }
-  /* No animation on this page: it must stay readable and calm at a distance,
-     and respect reduced-motion without needing a toggle. */
-  @media (prefers-reduced-motion: reduce) {
-    * { animation: none !important; transition: none !important; }
-  }
+  .dots { display: flex; gap: 4px; margin-top: 16px; height: 72px; padding: 14px; border-radius: 16px; background: var(--stage); }
+  .dots .dot { flex: 1; min-width: 2px; border-radius: 6px; }
+  .conn { text-align: center; font-size: .9375rem; color: var(--ink-2); margin-top: 8px; }
+  .conn .bad { color: var(--stop-ink); font-weight: 600; }
+  footer { text-align: center; color: var(--ink-2); font-size: .8125rem; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1><span class="hue">Govee</span> Hue — Guest view</h1>
-  </header>
+    <h1>Tonight’s lights</h1>
   <p class="readonly">Read-only view — this page shows the show, it cannot change the lights.</p>
+  </header>
 
   <section class="card" aria-labelledby="now-h">
     <h2 id="now-h">Now playing</h2>
@@ -87,7 +52,7 @@
   </section>
 
   <section class="card" aria-labelledby="state-h">
-    <h2 id="state-h">House state</h2>
+    <h2 id="state-h">The house</h2>
     <div class="state-line">
       <span class="badge off" id="state-badge">—</span>
       <span class="sub" id="state-detail" style="margin-top:0"></span>
@@ -169,7 +134,6 @@ function renderDots(data) {
     var span = document.createElement("span");
     span.className = "dot";
     span.style.background = d.colour;
-    span.setAttribute("aria-label", "Light " + (d.name || (i + 1)) + ": " + d.colour);
     span.title = d.name ? d.name + " — " + d.colour : d.colour;
     host.appendChild(span);
   });
@@ -182,7 +146,7 @@ function render(status, next, shows, sequences) {
   var showState = (status && status.show_state) || {};
   var state = showState.state || "off";
   var badge = $("state-badge");
-  badge.textContent = state.charAt(0).toUpperCase() + state.slice(1);
+  badge.textContent = state === "show" ? "Show" : state === "attract" ? "Gentle loop" : "Off";
   badge.className = "badge " + (state === "show" ? "show" : state === "attract" ? "attract" : "off");
   $("state-detail").textContent =
     state === "show" ? "The show is on." :
@@ -203,7 +167,7 @@ function render(status, next, shows, sequences) {
     if (typeof shows.item_index === "number" && typeof shows.items_total === "number" && shows.items_total)
       parts.push("Item " + (shows.item_index + 1) + " of " + shows.items_total);
     if (shows.loop) parts.push("Looping");
-    if (song) parts.push("♪ " + song);
+    if (song) parts.push(song);
     sub = parts.join(" · ");
   } else if (seqRunning) {
     title = sequences.name || "Sequence running";
@@ -223,10 +187,10 @@ function render(status, next, shows, sequences) {
       if (ms.strobe_enabled) msParts.push("Strobe on, " + (ms.effective_flash_hz || "?") + " Hz");
       sub = msParts.join(" · ");
     } else if (sync && sync.running && sync.track) {
-      title = "♪ " + sync.track;
+      title = sync.track;
       sub = "Spotify sync";
     } else if (scene && scene.active) {
-      title = "Scene: " + scene.active;
+      title = scene.active.replace(/-/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
       sub = "A scene is playing.";
     }
   }
@@ -240,7 +204,7 @@ function render(status, next, shows, sequences) {
   $("next-stop").textContent = nextStop ? fmtTime(nextStop) : "—";
   var note = "";
   if (next) {
-    if (next.disarmed) note = "The schedule is disarmed — no show will start until it is re-armed.";
+    if (next.disarmed) note = "The schedule is paused, so no show will start by itself.";
     else if (next.manual_hold_until) note = "Paused by a manual stop until " + fmtTime(next.manual_hold_until) + ".";
     else if (next.entry_name) note = "Next entry: " + next.entry_name + ".";
     else if (!nextStart && !nextStop) note = "No show scheduled.";
